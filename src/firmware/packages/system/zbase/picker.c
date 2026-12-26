@@ -12,7 +12,7 @@
  *     (fw_list_cursor_p, 0x0106dd18), as the browser lists do;
  *   - fw_inst_preview marks the keys that the module under the cursor
  *     takes, as the browser preview does.
- * Picker rows are the registered FIDs in ascending order, with gaps omitted.
+ * Picker rows are the registered FIDs in ascending order, then ZoiB actions.
  * Push: fw_module_edit(0, <sub-module descriptor>, key, <its defaults with
  * the raw FID>): the vendor "Edit Module" of an ordinary module opens.
  * Back from the picker goes to categories on ZoiB. Back from a new edit
@@ -28,19 +28,26 @@
 static int pick_cursor;
 static unsigned pick_fid;
 static uint32_t pick_generation;
+static const char *pick_title = "ZoiB";
+static int push_seen;
+static int resume_editing, resume_value;
+enum { LOAD_SD = ZMOD_MAX_FID + 1, RESUME_PATCH };
 
-/* With no sub-module loaded the list has one line that says so; a push
- * on it does nothing. */
 static int pick_rows(void)
 {
-    int n = zmod_count();
-    return n ? n : 1;
+    return zmod_count() + 2;
 }
 
 static const char *pick_name(int i)
 {
     const struct zmod *m = zmod_nth(i);
-    return m ? m->vdesc.name : "(none loaded)";
+    if (m)
+        return m->vdesc.name;
+    if (i == zmod_count())
+        return "Load modules from SD";
+    if (resume_editing)
+        return resume_value ? "Resume patch: On" : "Resume patch: Off";
+    return zresume_label();
 }
 
 static void pick_preview(void)
@@ -48,8 +55,9 @@ static void pick_preview(void)
     const struct zmod *m = zmod_nth(pick_cursor);
     uint8_t o[ZOIA_NOPTS];
 
-    pick_fid = m ? m->fid : 0;
+    pick_fid = m ? m->fid : pick_cursor == zmod_count() ? LOAD_SD : RESUME_PATCH;
     if (!m) {
+        fw_ui_mark_clear(0);
         return;
     }
 
@@ -61,7 +69,7 @@ static void pick_draw(uint32_t generation)
 {
     pick_generation = generation;
     pick_preview();
-    fw_list_draw_p(pick_rows(), pick_name, "ZoiB", pick_cursor);
+    fw_list_draw_p(pick_rows(), pick_name, pick_title, pick_cursor);
 }
 
 /* A MIDI install can shift a row or replace its descriptor. Refresh the
@@ -73,7 +81,8 @@ static int pick_current(void)
         return 0;
     }
     if (generation != pick_generation) {
-        pick_cursor = zmod_rank(pick_fid);
+        pick_cursor = pick_fid < LOAD_SD ? zmod_rank(pick_fid) :
+                      zmod_count() + (int)(pick_fid - LOAD_SD);
         pick_draw(generation);
         return 0;
     }
@@ -82,6 +91,11 @@ static int pick_current(void)
 
 static void pick_turn(int delta)
 {
+    if (resume_editing && delta) {
+        resume_value = delta > 0;
+        zpick_resume_status("Click to save");
+        return;
+    }
     if (!delta || !pick_current()) {
         return;
     }
@@ -98,18 +112,65 @@ static void pick_turn(int delta)
     fw_list_cursor_p(pick_cursor);
 }
 
+int zpick_sd_selected(void)
+{
+    return fw_screen_turn == (void (*)(void))pick_turn && pick_fid == LOAD_SD;
+}
+
+void zpick_sd_status(const char *title)
+{
+    uint32_t generation;
+
+    if (zpick_sd_selected() && zmod_generation(&generation) == ZOIB_OK) {
+        pick_title = title;
+        pick_cursor = zmod_count();
+        pick_draw(generation);
+    }
+}
+
+void zpick_resume_status(const char *title)
+{
+    uint32_t generation;
+
+    if (fw_screen_turn == (void (*)(void))pick_turn && pick_fid == RESUME_PATCH &&
+        zmod_generation(&generation) == ZOIB_OK) {
+        pick_title = title;
+        pick_cursor = zmod_count() + 1;
+        pick_draw(generation);
+    }
+}
+
 static void pick_push(int arg)
 {
-    if (arg == 1 || !pick_current()) {
+    int release = arg == 1;
+    int seen = push_seen;
+    push_seen = !release;
+
+    /* Some encoder events arrive only on release. Accept that event for
+     * this setting and consume the release of a press we already saw. */
+    if (pick_fid == RESUME_PATCH) {
+        if (release && seen)
+            return;
+        if (resume_editing) {
+            resume_editing = 0;
+            zresume_set(resume_value);
+        } else {
+            resume_editing = 1;
+            resume_value = zresume_enabled();
+            zpick_resume_status("Turn to adjust");
+        }
         return;
     }
+    if (release || !pick_current())
+        return;
+
     const struct zmod *m = zmod_nth(pick_cursor);
-    uint8_t o[ZOIA_NOPTS];
-
     if (!m) {
+        zpick_load_sd();
         return;
     }
 
+    uint8_t o[ZOIA_NOPTS];
     zmod_defaults(m, o);
     fw_module_edit(0, &m->vdesc, fw_browser_state[0], o);
 }
@@ -117,7 +178,12 @@ static void pick_push(int arg)
 static void pick_button(unsigned button, int down)
 {
     if (down && button == BUTTON_BACK) {
-        fw_browser_open(fw_browser_state[0], 0);
+        if (resume_editing) {
+            resume_editing = 0;
+            zpick_resume_status("ZoiB");
+        } else {
+            fw_browser_open(fw_browser_state[0], 0);
+        }
     }
 }
 
@@ -129,6 +195,9 @@ void zpick_open(void)
         return;
     }
     pick_cursor = 0;
+    push_seen = 0;
+    resume_editing = 0;
+    pick_title = "ZoiB";
     fw_screen_set(pick_turn, pick_push, pick_button, fw_browser_shift, fw_browser_leds, 0);
     pick_draw(generation);
 }

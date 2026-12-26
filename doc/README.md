@@ -14,6 +14,16 @@
   and left and right bottom corners cant be used becuase these already have a
   special function. just pop in the new module somewhere else and move it)
 
+### Recent additions
+
+- Choose **Load modules from SD** in the ZoiB picker to install or update
+  module packages while the pedal is running. [SD module loading](packages/zbase.md#load-modules-from-sd)
+- Turn on **Resume patch** in the picker to reopen the last loaded slot at
+  startup. [Startup patch recall](packages/zbase.md#resume-the-last-patch)
+- Add **Slope Filter** for mono low-pass or high-pass filtering with three
+  slopes and CV over cutoff and resonance. [Slope Filter](packages/slope.md)
+- Read and send active patches on ZOIA and Euroburo over MIDI with **Patch**
+  and **PatchMid**. [Patch transfer setup](packages/patchmid.md#transfer-active-patches)
 
 ## Introduction
 
@@ -134,6 +144,10 @@ Things you can do with these packages:
 For controlling the box, use the supplied [`zoib`](zoib.md) command line tool, or if you
 want to write your own tooling, the lib/headers from the release. Documentation
 of this is mostly incomplete at this time.
+
+ZOIA Librarian's **Live Editor** tab uses the same patch transfer service to
+open the active patch in its editor or send an editor patch back to the pedal.
+[ZOIA Librarian MIDI setup](https://github.com/meanmedianmoge/zoia_lib#live-editor-and-midi-test)
 
 For AI afficiandos: point your agent at `zoib patch --help` to allow your LLM
 to live interact with the Zoia, build and edit patches on demand.

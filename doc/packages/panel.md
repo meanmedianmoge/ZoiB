@@ -37,7 +37,7 @@ braille trick. Note that live scope view is omitted because of midi bandwidth
 limitations.
 
 ```
-$ zoib panel
+$ zoib panel display --format braille
 
 ⡏⡩⠭⡉⢹⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢠⠀⠀⠀⢀⢄⠀⠀⠀⠀⠀⠀⢠⠀⠠⠀⠀⠀⠀⠀⡄⠀⠀⠀⠀⠀⠀⠀⠀⡄⠀⠀⠠⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
 ⡇⡧⠊⡇⢸⠀⠀⠀⠀⠀⠀⠀⠀⠀⢰⠉⢱⢰⠉⢺⠀⠀⠀⢨⠪⡠⠀⠀⠀⢰⠉⢺⠀⢹⠀⠐⠭⢍⠈⡏⢀⢰⠉⢱⢸⠊⠑⠈⡏⢀⠀⢹⠀⢰⠉⢱⢸⠊⢱⠀⠀⠀⠀⠀

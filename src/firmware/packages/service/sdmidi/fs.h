@@ -3,10 +3,10 @@
 
 #include "zoib_result.h"
 
-/* Stock 5.41 only. Single foreground caller; keep SD menus/remount/format
- * excluded from start through completion and while a file is open. Insert a
- * valid FAT32 card before ordinary boot; this backend does not power up, mount,
- * or recover a card. Poll regularly (well under one second between polls).
+/* Stock 5.41 only. One foreground client at a time; keep SD menus/remount/format
+ * excluded from start through completion and while a file is open. Requires a
+ * mounted FAT32 card. This backend does not power up, mount, or recover a card.
+ * Poll regularly (well under one second between polls).
  * Never call from IRQ or unload after quarantine.
  */
 typedef enum { ZSD_FS_READ, ZSD_FS_CREATE, ZSD_FS_TRUNCATE } zsd_fs_mode;

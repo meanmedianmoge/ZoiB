@@ -128,9 +128,10 @@ def check_target(pkg: Package, target: Target) -> zmods.Module | None:
             raise ValueError('MONITOR requires its guarded MIDI ENTRY')
     elif role is Role.BOOTSTRAP:
         sites = {(base.LOOKUP_SITE, False), (GRID_SITE, False), (base.FIRMWARE['fw_hook_midi_message'], False),
-                 (base.FIRMWARE['fw_midi_thru_filter'], True)}
+                 (base.FIRMWARE['fw_midi_thru_filter'], True), (base.FIRMWARE['fw_hook_start_patch'], False),
+                 (base.FIRMWARE['fw_clear_graph'], True), (base.FIRMWARE['fw_patch_load_finished'], True)}
         if {(h.site, h.is_entry) for h in pkg.hooks} != sites:
-            raise ValueError('ZBASE requires lookup, grid and MIDI message CALLs and the MIDI thru ENTRY')
+            raise ValueError('ZBASE requires its guarded lookup, grid, MIDI and patch recall hooks')
     elif role is Role.PATCH:
         sites = {base.FIRMWARE[name] for name in ('fw_inst_free', 'fw_graph_tick')}
         if any(not h.is_entry for h in pkg.hooks) or {h.site for h in pkg.hooks} != sites:

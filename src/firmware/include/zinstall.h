@@ -46,4 +46,11 @@ struct zoib_INSTALL_v4 {
      * independent of placement and temporary capacity limits. */
     zoib_result (*runtime_info)(struct zoib_runtime_info *out);
 };
+/* Install one complete module from the SD picker. Refuses an in-progress
+ * MIDI upload. The name is the canonical zero-padded filename stem. */
+struct zoib_SDLOAD_v1 {
+    zoib_result (*module)(const char name[8], const uint8_t *file, unsigned size,
+                          uint32_t crc, struct zoib_delivery *out);
+};
+
 #endif

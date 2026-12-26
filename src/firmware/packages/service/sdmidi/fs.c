@@ -7,7 +7,7 @@
  * We bypass the modal wrappers, synchronous mount and raw sector writes.
  */
 
-#include "fs.h"
+#include "backend.h"
 #include "zoia.h"
 #include "zsd_busy.h"
 
@@ -40,6 +40,7 @@ enum lfn { LFN_NONE, LFN_SINGLE, LFN_REJECT };
 
 /* The request lives in .data, not .bss. */
 static struct {
+    zsd_owner owner;
     enum operation op;
     enum phase phase;
     const struct fw_volume *volume;
@@ -76,6 +77,7 @@ static struct {
     unsigned file_size;
     unsigned file_cluster;
     enum lfn lfn;
+    int lfn_first;
     unsigned char lfn_slot[32];
 
     /* The callback writes done last. */
@@ -120,15 +122,18 @@ static zoib_result quarantine(void)
     return ZOIB_EQUARANTINED;
 }
 
-static zoib_result check_ready(int needs_file)
+static zoib_result check_ready(zsd_owner owner, int needs_file)
 {
+    if (!owner) {
+        return ZOIB_EINVAL;
+    }
     if (fw_ipend != 0x8000u) {
         return ZOIB_ESTALE;
     }
     if (s.phase == DEAD) {
         return ZOIB_EQUARANTINED;
     }
-    if (s.phase != IDLE) {
+    if (s.phase != IDLE || (s.owner && s.owner != owner)) {
         return ZOIB_EBUSY;
     }
     if (needs_file != (s.file != 0)) {
@@ -144,14 +149,35 @@ static zoib_result check_ready(int needs_file)
     return ZOIB_OK;
 }
 
-zoib_result zsd_fs_ready(void)
+zoib_result zsd_ready(zsd_owner owner)
 {
-    return check_ready(0);
+    return check_ready(owner, 0);
 }
 
-static zoib_result available(int needs_file)
+zoib_result zsd_prepare(zsd_owner owner)
 {
-    zoib_result result = check_ready(needs_file);
+    zoib_result result = zsd_ready(owner);
+    if (result != ZOIB_ENOTREADY || !present())
+        return result;
+
+    /* Stock Sampler preflight at 0x5237c..0x523c8. Retire stale sampler
+     * resources before replacing the mount and restore its worker after.
+     * The readiness check excluded open files, queued I/O and dirty media.
+     * These are synchronous stock routines, called from the foreground. */
+    fw_sampler_sd_stop();
+    if (fw_sd_ready())
+        fw_fs_unmount();
+    fw_sd_init(1, 3);
+    fw_fs_mount();
+    fw_sampler_sd_start(1u << 19);
+
+    result = zsd_ready(owner);
+    return result == ZOIB_ENOTREADY && present() ? ZOIB_EIO : result;
+}
+
+static zoib_result available(zsd_owner owner, int needs_file)
+{
+    zoib_result result = check_ready(owner, needs_file);
     if (result != ZOIB_OK) return result;
     s.volume = fw_sd_volume;
     s.transferred = 0;
@@ -314,21 +340,22 @@ static zoib_result submit(int err)
 
 /* Start a request */
 
-static zoib_result start_dir(enum operation op)
+static zoib_result start_dir(zsd_owner owner, enum operation op)
 {
     s.root = fw_root_dir();
     if (!s.root) {
         return ZOIB_EIO;
     }
 
+    s.owner = owner;
     s.op = op;
     arm(WAIT_DIR);
     return submit(fw_fs_resolve(s.root, "ZOIB", dir_done));
 }
 
-zoib_result zsd_fs_list(unsigned first, zsd_fs_entry *entries, unsigned capacity)
+zoib_result zsd_list(zsd_owner owner, unsigned first, zsd_fs_entry *entries, unsigned capacity)
 {
-    zoib_result r = available(0);
+    zoib_result r = available(owner, 0);
 
     if (r != ZOIB_OK) {
         return r;
@@ -340,7 +367,7 @@ zoib_result zsd_fs_list(unsigned first, zsd_fs_entry *entries, unsigned capacity
     s.out = entries;
     s.capacity = capacity;
     s.first = first;
-    return start_dir(ENUMERATE);
+    return start_dir(owner, ENUMERATE);
 }
 
 static int creatable(void)
@@ -348,13 +375,13 @@ static int creatable(void)
     return s.key[8] != ' ' && fw_fs_short(s.name);
 }
 
-zoib_result zsd_fs_open(const char *name, zsd_fs_mode mode)
+zoib_result zsd_open(zsd_owner owner, const char *name, zsd_fs_mode mode)
 {
     if (mode != ZSD_FS_READ && mode != ZSD_FS_CREATE && mode != ZSD_FS_TRUNCATE) {
         return ZOIB_EINVAL;
     }
 
-    zoib_result r = available(0);
+    zoib_result r = available(owner, 0);
 
     if (r != ZOIB_OK) {
         return r;
@@ -364,12 +391,12 @@ zoib_result zsd_fs_open(const char *name, zsd_fs_mode mode)
     }
 
     s.mode = mode;
-    return start_dir(OPEN_FILE);
+    return start_dir(owner, OPEN_FILE);
 }
 
-zoib_result zsd_fs_read(unsigned offset, void *dst, unsigned length)
+zoib_result zsd_read(zsd_owner owner, unsigned offset, void *dst, unsigned length)
 {
-    zoib_result r = available(1);
+    zoib_result r = available(owner, 1);
 
     if (r != ZOIB_OK) {
         return r;
@@ -388,9 +415,9 @@ zoib_result zsd_fs_read(unsigned offset, void *dst, unsigned length)
     return ZOIB_OK;
 }
 
-zoib_result zsd_fs_write(const void *src, unsigned length)
+zoib_result zsd_write(zsd_owner owner, const void *src, unsigned length)
 {
-    zoib_result r = available(1);
+    zoib_result r = available(owner, 1);
 
     if (r != ZOIB_OK) {
         return r;
@@ -411,9 +438,9 @@ zoib_result zsd_fs_write(const void *src, unsigned length)
     return ZOIB_OK;
 }
 
-zoib_result zsd_fs_close(void)
+zoib_result zsd_close(zsd_owner owner)
 {
-    zoib_result r = available(1);
+    zoib_result r = available(owner, 1);
 
     if (r != ZOIB_OK) {
         return r;
@@ -430,6 +457,9 @@ static zoib_result finish(zoib_result status)
         s.dir = 0;
     }
 
+    if (!s.file) {
+        s.owner = 0;
+    }
     s.phase = IDLE;
     return status;
 }
@@ -495,21 +525,22 @@ static unsigned le(const unsigned char *p, unsigned n)
     return v;
 }
 
-/* Only a single properly attached VFAT slot that preserves short-name case
- * is eligible. Keep that spelling for stock lookup, not as a new alias. */
-static int case_lfn_name(const unsigned char *e)
+static int lfn_checksum_matches(const unsigned char *e)
 {
-    static const unsigned char offsets[] = { 1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30 };
     unsigned sum = 0;
 
     for (unsigned i = 0; i < 11; ++i) {
         sum = (((sum >> 1) | ((sum & 1) << 7)) + e[i]) & 0xff;
     }
 
-    if (s.lfn_slot[13] != sum) {
-        return 0;
-    }
+    return s.lfn_slot[13] == sum;
+}
 
+/* The requested name is at most 12 characters, so its exact spelling
+ * must fit in the first VFAT fragment, even for a longer hidden name. */
+static int lfn_name_matches(char *spelling)
+{
+    static const unsigned char offsets[] = { 1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30 };
     unsigned len = 0;
 
     while (s.name[len]) {
@@ -523,9 +554,8 @@ static int case_lfn_name(const unsigned char *e)
         if (upper != (i < len ? (unsigned char)s.name[i] : i == len ? 0u : 0xffffu)) {
             return 0;
         }
-        if (i < len) {
-            s.name[i] = c;
-        }
+        if (spelling && i < len)
+            spelling[i] = c;
     }
 
     return 1;
@@ -546,15 +576,18 @@ static zoib_result scan_entries(void)
 
         if (e[0] == 0xe5) {
             s.lfn = LFN_NONE;
+            s.lfn_first = 0;
             continue;
         }
 
         unsigned attr = e[11];
 
         if ((attr & 0x3f) == 0x0f) {
-            if (s.lfn == LFN_NONE && e[0] == 0x41 && attr == 0x0f && !e[12] &&
-                !le(e + 26, 2)) {
+            s.lfn_first = (e[0] == 1 || e[0] == 0x41) && attr == 0x0f &&
+                          !e[12] && !le(e + 26, 2);
+            if (s.lfn_first)
                 copy(s.lfn_slot, e, sizeof(s.lfn_slot));
+            if (s.lfn == LFN_NONE && e[0] == 0x41 && s.lfn_first) {
                 s.lfn = LFN_SINGLE;
             } else {
                 s.lfn = LFN_REJECT;
@@ -570,8 +603,11 @@ static zoib_result scan_entries(void)
 
             unsigned allowed = s.mode == ZSD_FS_READ ? 0x21u : 0x20u;
 
+            /* Only a single, correctly attached case-only LFN can be
+             * passed to stock lookup for a matching short alias. */
             if ((attr & ~allowed) ||
-                (s.lfn != LFN_NONE && (s.lfn != LFN_SINGLE || !case_lfn_name(e)))) {
+                (s.lfn != LFN_NONE && (s.lfn != LFN_SINGLE || !lfn_checksum_matches(e) ||
+                                      !lfn_name_matches(s.name)))) {
                 return s.mode == ZSD_FS_READ ? ZOIB_ENOENT : ZOIB_EINVAL;
             }
 
@@ -599,13 +635,15 @@ static zoib_result scan_entries(void)
             return submit(fw_fs_open(s.dir, s.name, file_done));
         }
 
-        /* A hidden LFN could itself shadow a requested short spelling. Stock
-         * would omit it; conservatively refuse create rather than add an alias. */
-        if (s.mode != ZSD_FS_READ && s.lfn != LFN_NONE && (attr & 6u)) {
+        /* Stock omits hidden/system LFNs. Reject an actual or ambiguous
+         * collision while allowing unrelated metadata such as AppleDouble. */
+        if (s.mode != ZSD_FS_READ && s.lfn != LFN_NONE && (attr & 6u) &&
+            (!s.lfn_first || !lfn_checksum_matches(e) || lfn_name_matches(0))) {
             return ZOIB_EINVAL;
         }
 
         s.lfn = LFN_NONE;
+        s.lfn_first = 0;
     }
 
     if (++s.in_cluster == s.volume->cluster_sectors) {
@@ -751,6 +789,7 @@ static zoib_result poll_step(void)
         if (s.op == OPEN_FILE) {
             s.scans = s.in_cluster = 0;
             s.lfn = LFN_NONE;
+            s.lfn_first = 0;
             return scan_sector();
         }
 
@@ -898,12 +937,15 @@ static zoib_result poll_step(void)
     }
 }
 
-zoib_result zsd_fs_poll(unsigned *value, int *done)
+zoib_result zsd_poll(zsd_owner owner, unsigned *value, int *done)
 {
-    if (!done) {
+    if (!owner || !done) {
         return ZOIB_EINVAL;
     }
 
+    if (s.owner != owner) {
+        return s.owner ? ZOIB_EBUSY : ZOIB_ESTALE;
+    }
     zoib_result r = poll_step();
     if (r != ZOIB_OK) {
         return r;

@@ -29,6 +29,7 @@ Work in progress, might or might not work for you. Expect these to change or bre
 ### Modules
 
 - [NAM](nam.md) — Mono A2 Lite. Select a model in /ZOIB.
+- [Slope Filter](slope.md) — Mono Butterworth low-pass or high-pass with selectable 12, 24 or 48 dB/oct roll-off.
 
 ### System
 

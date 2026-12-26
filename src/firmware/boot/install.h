@@ -7,6 +7,7 @@
 struct zoib_runtime_exports {
     struct zoib_INSTALL_v4 install;
     struct zoib_SCHED_v1 sched;
+    struct zoib_SDLOAD_v1 sdload;
 };
 extern struct zoib_runtime_exports zoib_exports;
 extern const uint8_t zoib_load_base[];

@@ -2,6 +2,7 @@
 
 #include "install.h"
 #include "zoib_sched.h"
+#include "zpk/crc.h"
 
 extern const uint8_t zoib_mutable[];
 
@@ -113,22 +114,6 @@ void zoib_publish(const struct zoib_publication *publication)
 {
     *publication->link = publication->node;
     low = publication->end;
-}
-
-/* Independent wire fingerprint, including the ZPK header checksum. */
-static uint32_t fingerprint(uint32_t crc, const uint8_t *p, unsigned n)
-{
-    crc = ~crc;
-
-    while (n--) {
-        crc ^= *p++;
-
-        for (unsigned i = 0; i < 8; ++i) {
-            crc = (crc >> 1) ^ (0xedb88320u & -(crc & 1u));
-        }
-    }
-
-    return ~crc;
 }
 
 /* The first piece contains the whole checksum field; later pieces may
@@ -244,7 +229,7 @@ static zoib_result install(const struct zoib_package *pkg, const uint32_t *expec
         return fail(failure_stage, ZOIB_DETAIL_LOAD, ZOIB_ENOMEM);
     }
 
-    uint32_t crc = fingerprint(0, file, m->size);
+    uint32_t crc = zpk_crc32(0, file, m->size);
     if (expected_crc && *expected_crc != crc) {
         return fail(failure_stage, ZOIB_DETAIL_LOAD, ZOIB_EINTEGRITY);
     }
@@ -391,7 +376,7 @@ static zoib_result receive(uint32_t offset, const uint8_t *bytes, unsigned lengt
                 return ZOIB_EINTEGRITY;
             }
         }
-        pending.received_crc = fingerprint(pending.received_crc, bytes, length);
+        pending.received_crc = zpk_crc32(pending.received_crc, bytes, length);
         pending.adler = offset ? zoib_package_platform.adler32(pending.adler, bytes, length)
                                : first_adler(bytes, length);
     } else {
@@ -438,6 +423,35 @@ static zoib_result write(uint32_t offset, const uint8_t *bytes, unsigned length,
     }
     busy = 0;
     return rc;
+}
+
+/* The panel action admits modules only. Use the same exact-retry and
+ * replacement checks as MIDI, without taking over a partial upload. */
+static zoib_result load_module(const char name[8], const uint8_t *file, unsigned size,
+                               uint32_t crc, struct zoib_delivery *out)
+{
+    if (!name || !file || !out)
+        return ZOIB_EINVAL;
+    if (busy || pending.file || pending.retry)
+        return ZOIB_EBUSY;
+
+    struct zpk_metadata meta;
+    zoib_result r = zpk_parse_metadata(file, size, size, zoib_info.build_id, &meta);
+    if (r != ZOIB_OK)
+        return r;
+    if (!equal(name, meta.name, ZPK_NAME_SIZE))
+        return ZOIB_EBADMSG;
+    if (!equal(meta.contract.kind, "module\0", 8) || meta.nhook ||
+        meta.contract.provides || meta.contract.init == ~0u)
+        return ZOIB_ENOTSUP;
+
+    for (unsigned i = 0; i < meta.contract.requires; ++i) {
+        struct zpk_interface need;
+        zpk_interface_at(meta.contract.interfaces, i, &need);
+        if (equal(need.name, "ZMOD\0\0\0", ZPK_NAME_SIZE))
+            return write(0, file, size, crc, out);
+    }
+    return ZOIB_ENOTSUP;
 }
 
 static zoib_result read_active(uint32_t address, struct zoib_active *out)
@@ -492,6 +506,7 @@ struct zoib_runtime_exports zoib_exports ZOIB_EXPORTS = {
         .find = find,
         .runtime_info = runtime_info,
     },
+    .sdload = { .module = load_module },
     .sched = {
         .now = zoib_clock_now,
         .arm_at = zoib_sched_arm_at,

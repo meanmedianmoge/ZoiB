@@ -27,6 +27,13 @@ static struct {
  * validation index off the stack without retaining pointers to the image. */
 static word records[ZPATCH_WORDS / 14] = { 0 };
 
+enum { PANEL_PAGE = 127, EURO_FIRST_KEY = 44 };
+/* The 5.41 Euroburo places its fixed audio, CV and control modules here. */
+static const uint8_t euro_panel_types[] = {
+    97, 98, 88, 89, 90, 91, 99, 100, 101, 87, 93, 94, 95, 96, 92
+};
+enum { EURO_PANEL_COUNT = sizeof euro_panel_types };
+
 
 /* Module records */
 
@@ -213,6 +220,19 @@ static zoib_result endpoint(const word *r, word jack, unsigned dir)
                ? ZOIB_OK : ZOIB_EWIRING;
 }
 
+static int valid_record_key(const word *record)
+{
+    word key = record[5];
+    if (record[3] != PANEL_PAGE) {
+        return key < 40;
+    }
+    if (key < EURO_FIRST_KEY) {
+        return 1;
+    }
+    key -= EURO_FIRST_KEY;
+    return key < EURO_PANEL_COUNT && record[1] == euro_panel_types[key];
+}
+
 static zoib_result validate(const word *image, word size)
 {
     if (size < ZPATCH_MIN || size >= ZPATCH_WORDS || image[0] != size) {
@@ -230,7 +250,7 @@ static zoib_result validate(const word *image, word size)
     for (word i = 0; i < n; ++i) {
         if (end - p < 14 || *p > (word)(end - p) || p[6] > 128 || p[7] > size * 4 ||
             *p != 14 + p[6] + (p[7] + 3) / 4 || (p[3] >= 64 && p[3] != 127) || p[4] > 15 ||
-            p[5] >= (p[3] == 127 ? 44u : 40u) || ((const uint8_t *)(p + *p))[-1]) {
+            !valid_record_key(p) || ((const uint8_t *)(p + *p))[-1]) {
             return ZOIB_EBADMSG;
         }
 
@@ -396,7 +416,11 @@ static zoib_result capture(word *image)
         word length = fw_encode_module(m, p, end - p);
 
         m->color = color;
-        if (!length || length + tail >= (word)(end - p)) {
+        if (length < 14 || length >= (word)(end - p) - tail || p[0] != length) {
+            goto done;
+        }
+        word body = length - 14; /* header and trailing name use 14 words */
+        if (p[6] > body || p[7] > (body - p[6]) * 4) {
             goto done;
         }
 
@@ -431,12 +455,95 @@ static zoib_result capture(word *image)
     }
 
     image[0] = p - image;
-    error = validate(image, image[0]);
+    error = ZOIB_OK;
 
 done:
     fw_free_nodes(&mods);
     fw_free_nodes(&wires);
     return error;
+}
+
+/* A download returns the native SAVE records. A recovery image must also
+ * satisfy the stricter checks for rebuilding the graph with callouts. */
+static zoib_result capture_for_restore(word *image)
+{
+    zoib_result r = capture(image);
+    return r == ZOIB_OK ? validate(image, image[0]) : r;
+}
+
+/* Append omitted built-ins before the wire table so incoming module indices
+ * stay valid. The source is the validated recovery image for this pedal.
+ * Existing built-ins in the incoming image keep their patch-specific state. */
+static zoib_result preserve_euro_panel(word *image)
+{
+    const word *panel[EURO_PANEL_COUNT] = {0};
+    word colors[EURO_PANEL_COUNT];
+    unsigned present = 0;
+    const word *previous_colors = previous + previous[0] - previous[5];
+    const word *old = previous + 6;
+    for (word i = 0; i < previous[5]; ++i, old += *old) {
+        if (old[3] == PANEL_PAGE && old[5] >= EURO_FIRST_KEY) {
+            unsigned index = old[5] - EURO_FIRST_KEY;
+            panel[index] = old;
+            colors[index] = previous_colors[i];
+            present |= 1u << index;
+        }
+    }
+
+    word *tail = image + 6;
+    for (word i = 0; i < image[5]; ++i, tail += *tail) {
+        if (tail[3] == PANEL_PAGE && tail[5] >= EURO_FIRST_KEY) {
+            unsigned bit = 1u << (tail[5] - EURO_FIRST_KEY);
+            if (!(present & bit)) {
+                return ZOIB_EPLACEMENT; /* this pedal has no such built-in */
+            }
+            present &= ~bit;
+        }
+    }
+    if (!present) {
+        return ZOIB_OK;
+    }
+
+    word extra = 0;
+    unsigned missing = 0;
+    for (unsigned i = 0; i < EURO_PANEL_COUNT; ++i) {
+        if (present & (1u << i)) {
+            extra += *panel[i];
+            ++missing;
+        }
+    }
+
+    word *end = image + image[0];
+    word *stars = tail + 1 + 5 * *tail;
+    stars += 1 + 4 * *stars;
+    word *old_colors = stars < end ? stars + 1 + *stars : end;
+    unsigned add_colors = old_colors == end ? image[5] : 0;
+    if (image[0] + extra + missing + add_colors >= ZPATCH_WORDS) {
+        return ZOIB_ELIMIT;
+    }
+
+    for (word *p = end; p != tail;) {
+        --p;
+        p[extra] = *p;
+    }
+    end += extra;
+    if (add_colors) {
+        const word *p = image + 6;
+        for (word i = 0; i < image[5]; ++i, p += *p) {
+            *end++ = p[4];
+        }
+    }
+    for (unsigned i = 0; i < EURO_PANEL_COUNT; ++i) {
+        if (present & (1u << i)) {
+            word n = *panel[i];
+            memcpy(tail, panel[i], n * sizeof *tail);
+            tail += n;
+            *end++ = colors[i];
+        }
+    }
+    image[0] = end - image;
+    image[5] += missing;
+    return ZOIB_OK;
 }
 
 
@@ -644,7 +751,7 @@ static zoib_result status(int *pending)
 
 static zoib_result begin(void)
 {
-    zoib_result r = capture(previous);
+    zoib_result r = capture_for_restore(previous);
     if (r == ZOIB_EBUSY) {
         return r;
     }
@@ -676,7 +783,7 @@ static zoib_result replace(word *image, word words, int *pending)
 
     zoib_result r = validate(image, words);
     if (r == ZOIB_OK) {
-        r = capture(previous);
+        r = capture_for_restore(previous);
     }
     if (r == ZOIB_EBUSY) {
         return r;
@@ -687,6 +794,10 @@ static zoib_result replace(word *image, word words, int *pending)
     }
     if (fw_current_slot() != job.slot || fingerprint() != job.guard) {
         return ZOIB_ESTALE;
+    }
+    r = preserve_euro_panel(image);
+    if (r != ZOIB_OK) {
+        return r;
     }
 
     job.incoming = image;

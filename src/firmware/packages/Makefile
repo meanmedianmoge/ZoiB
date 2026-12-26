@@ -19,18 +19,20 @@ PROXY_OBJS := $(call objects,$(PACKAGE),$(PROXY_SRC))
 BASE_OBJS := $(call objects,$(PACKAGE),$(addprefix $(system)/zbase/,$(sources)))
 BOOTSTRAP := $(call objects,$(PACKAGE),$(addprefix $(system)/zbase/,$(bootstrap)))
 
-# Common module bindings. Each asset user links its own reader, not the SDMIDI service.
+# Common module bindings. Asset users link a client of the ZBASE SD backend.
 MODULE_ADAPTER := $(PACKAGE)/$(module)/sd_module.o
 TIME_ADAPTER := $(PACKAGE)/$(module)/sd_time.o $(PACKAGE)/$(module)/sd_clock.o
 MODULE_TIME := $(PACKAGE)/$(module)/libztime.a
 ASSET := $(PACKAGE)/$(module)/sd_asset.o
-FS := $(PACKAGE)/$(service)/sdmidi/fs.o
+FS := $(PACKAGE)/$(service)/sdmidi/client.o
+FS_BACKEND := $(PACKAGE)/$(service)/sdmidi/fs.o
 include firmware/packages/module/Makefile
 
 PACKAGE_CODE := $(MONITOR) $(PANEL) $(SDMIDI) $(PATCHMID) $(PATCH) $(BASE_OBJS) \
-                $(MODULE_OBJS) $(ADAPTER_OBJS) $(ASSET)
+                $(MODULE_OBJS) $(ADAPTER_OBJS) $(ASSET) $(FS_BACKEND)
 PACKAGE_OBJS := $(PACKAGE_CODE) $(BOOTSTRAP) $(MODULE_ADAPTER) $(TIME_ADAPTER)
 $(ASSET): private BFIN_CFLAGS += -Ifirmware/packages/service/sdmidi
+$(BOOTSTRAP) $(addprefix $(PACKAGE)/$(system)/zbase/,load_sd.o resume.o): private BFIN_CFLAGS += -I$(service)/sdmidi
 $(BOOTSTRAP) $(MODULE_ADAPTER): private BFIN_CFLAGS += -Ifirmware/boot
 # Only ZPK inputs have their writable tail zeroed by the loader. Retain the
 # interface types and prevent jump tables from introducing ABS32 in TEXT.
@@ -43,7 +45,7 @@ $(PACKAGE)/panel.elf: $(PANEL) $(service)/panel/Makefile
 $(PACKAGE)/sdmidi.elf: $(SDMIDI) $(service)/sdmidi/Makefile
 $(PACKAGE)/patchmid.elf: $(PATCHMID) $(service)/patchmid/Makefile
 $(PACKAGE)/patch.elf: $(PATCH) $(system)/patch/Makefile
-$(PACKAGE)/zbase.elf: $(BOOTSTRAP) $(BASE_OBJS) $(system)/zbase/Makefile
+$(PACKAGE)/zbase.elf: $(BOOTSTRAP) $(BASE_OBJS) $(FS_BACKEND) $(system)/zbase/Makefile
 $(MODULE_ELFS) $(PACKAGE)/zbase.elf: firmware/boot/zpk-module.ld
 $(SERVICE_ELFS): firmware/boot/zpk.ld
 

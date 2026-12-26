@@ -12,6 +12,11 @@ fw_free                        0xffa032bc  void @(void *p)
 fw_snprintf                    0x00085008  int @(char *buf, unsigned size, const char *fmt, ...)
 fw_hook_sd_ready               0x00000bac  const uint16_t @[2]
 fw_sd_ready                    0x0001195c  int @(void)
+fw_sd_init                     0x00020300  void @(unsigned mode, unsigned retries)
+fw_fs_mount                    0x000123e8  void @(void)
+fw_fs_unmount                  0x00012968  void @(void)
+fw_sampler_sd_start            0x00007294  void @(unsigned buffer_bytes)
+fw_sampler_sd_stop             0x000073f4  void @(void)
 fw_sd_volume                   0x01002eb0  const struct fw_volume *volatile @
 fw_sd_queue                    0x01002ea8  const unsigned *volatile @
 fw_sd_cache                    0x01002eb4  const unsigned char *volatile @
@@ -94,6 +99,10 @@ fw_inst_preview                0x00080c34  void @(uint8_t *opts, const zdesc_t *
 fw_edit_commit                 0x00040c3c  void @(void)
 fw_edit_draw                   0x00035370  void @(void)
 fw_patch_load_module           0x000402e4  unsigned @(zinst_t **, unsigned *, uint8_t *)
+fw_hook_start_patch            0x0000086c  const uint16_t @[2]
+fw_select_patch                0x0001c134  void @(unsigned slot)
+fw_patch_load_finished         0x00080dec  void @(void)
+fw_loading_slot                0x01120830  const unsigned @
 fw_graph_tick                  0x0002d510  void @(void)
 fw_load_state                  0x01128938  volatile unsigned @
 fw_current_slot                0x00080b14  unsigned @(void)

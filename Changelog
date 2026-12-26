@@ -1,4 +1,16 @@
 
+# 2026-12-26: v2.5.0
+
+- Add Slope Filter, a mono Butterworth low-pass or high-pass with 12, 24 or 48 dB/oct slopes and cutoff and resonance CV.
+- Add Load modules from SD to the ZoiB picker for installing and updating module packages on a running pedal.
+- Add optional Resume patch to recall the last loaded slot at startup.
+- Share the ZBase SD backend with SdMidi, NAM and IR Room. Update these packages together with the boot files.
+- Improve native patch capture and accept Euroburo's fixed panel modules during live patch replacement.
+- Refresh the `zoib` CLI and help. Use `zoib panel display` for display output. The SDK can return OLED pixels and display text.
+- Include the generated CLI reference at `doc/zoib.md` in the release archive.
+
+Validated on a ZOIA pedal and with the automated Linux test suite.
+
 # 2026-12-24: v2.4.0
 
 - new: First source code public release

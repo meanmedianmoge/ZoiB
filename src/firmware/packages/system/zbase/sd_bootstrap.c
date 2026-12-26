@@ -2,6 +2,7 @@
 
 #include "zbase_private.h"
 #include "zpackage.h"
+#include "backend.h"
 
 ZOIB_QUALITY(ZOIB_GOOD);
 
@@ -28,6 +29,7 @@ struct {
     struct zoib_ZTIME_v2 time;
     struct zoib_ZLOOKUP_v3 lookup;
     struct zoib_ZCLOCK_v2 clock;
+    struct zoib_SDFS_v1 sdfs;
 } zoib_exports ZOIB_EXPORTS = {
     .zmod = {
         .register_module = zmod_register,
@@ -39,6 +41,10 @@ struct {
         .jack_help = zmod_jack_help,
         .opt_count = zmod_opt_count,
         .opt_value_name = zmod_opt_value_name,
+    },
+    .sdfs = {
+        .ready = zsd_ready, .list = zsd_list, .open = zsd_open, .read = zsd_read,
+        .write = zsd_write, .close = zsd_close, .poll = zsd_poll,
     },
     .clock = { .read = zmod_clock_read, .master = zmod_clock_master },
     .lookup = {

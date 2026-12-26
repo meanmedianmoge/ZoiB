@@ -17,7 +17,15 @@ ZOIB_ASSERT(__builtin_offsetof(struct zreg, by_fid) == 8, zreg_entries_offset);
 zoib_result zbase_init(struct zreg *r);
 
 /* Picker and proxy internals. */
+extern const struct zoib_SCHED_v1 *load_sched;
 void zpick_open(void);
+void zpick_load_sd(void);
+int zpick_sd_selected(void);
+void zpick_sd_status(const char *title);
+void zpick_resume_status(const char *title);
+const char *zresume_label(void);
+int zresume_enabled(void);
+void zresume_set(int enabled);
 const zdesc_t *zmod_proxy_desc(void);
 extern volatile uint32_t zmod_bad_blocks;
 int zmod_count(void);                      /* registered sub-modules */

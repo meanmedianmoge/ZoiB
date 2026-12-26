@@ -13,6 +13,11 @@ const struct zoib_provider zoib_builtins[] = {
                 .slots = sizeof zoib_exports.sched / sizeof(void (*)(void)) },
         .table = &zoib_exports.sched,
     },
+    {
+        .id = { .name = "SDLOAD", .version = 1,
+                .slots = sizeof zoib_exports.sdload / sizeof(void (*)(void)) },
+        .table = &zoib_exports.sdload,
+    },
 };
 
 #ifndef ZOIB_HOST
