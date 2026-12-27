@@ -1,32 +1,34 @@
 # ZoiB - Zoia plus a bit
 
-ZoiB is an unofficial firmware extension for the Zoia, allowing full control
-over the box: custom modules, device control through MIDI, anything goes. DSP
-usage and memory is the only limit. It brings goodies like an alternative pitch
-shifter, NAM modeling, full device control over MIDI and more.
+ZoiB is an unofficial firmware extension for the ZOIA, allowing full control over the box: custom modules, device control through MIDI, anything goes. DSP usage and memory is the only limit.
 
-[![Demo](doc/demo-2.4.0.jpg)](https://vimeo.com/1257819928)
+Using this alt firmware in combination with the ZOIA Librarian (https://github.com/meanmedianmoge/zoia_lib) is recommended, as the app allows for quick installation and management of the extra modules & settings as well as communication of MIDI to perform Live Editing of patches on the hardware while connected.
+
+## Current additions (v2.5.0)
+Modules
+- Repitch, an updated pitch shifter with micro-shift and up to +/- 5 octaves
+- Slope Filter, an updated LPF/HPF with 12, 24, and 48 dB/oct slopes (stock uses 6)
+- Sync LFO & Transport MIDI
+- NAM A2 Lite, an amp and (drive) pedal modeler
+- IR Convolution, an IR loader/convolutional reverb
+
+Settings
+- Resume Patch, a setting to load the previously-used patch before power cycle (this overrides the fixed numbered patch load in the stock settings)
+
+## Future plans/ideas (no promises)
+Modules
+- Time-stretch on looper/sampler
+- MP3 "Lossy" compression effect
+- Wavetable oscillator
+- Resonators
+- Polyphonic pitch detection?
+
+Settings
+- 14-bit MIDI control?
 
 ## Disclaimer
 
-Use this at your own risk. None of this is in any way related to, endorsed by or
-supported by Empress Effects. Running non-standard firmware on your Zoia
-is a risk, bricking your Zoia requires you to return it to Empress for repair,
-which you will be charged for.
-
-I'm planning to open source this code under a lenient license once I feel it is
-ready for public consumption, but first I want to make sure the base framework
-is stable enough: APIs and ABIs should be able to prove their worth for some
-time so updates do not break patches with every new version.
-
-## Another disclaimer
-
-I have been publishing and maintaining open source projects for ages, but like
-so many others I am no longer enjoying the process anymore these days. To avoid
-mass inrush of llm generated cruft, I have decided not to take pull requests on
-this repo for now. I'm happy to discuss the source and answer questions through
-GH issues though.
-
+I have personally installed and tested this on my ZOIA and Zebu hardware with zero issues. However, I'd advise to proceed at your own risk. None of this is in any way related to, endorsed by or supported by Empress Effects. Running alt firmware on your ZOIA is a risk, and bricking your hardware requires you to send it to Empress for a paid repair. The developers of this firmware are not liable for damages or repair costs.
 
 [Quickstart and documentation](doc/README.md) -
 [Packages](doc/packages/README.md) -

@@ -162,6 +162,19 @@ static int missing_input(const struct zoib_graph *g, const struct zoib_jack *j)
     return 0;
 }
 
+static int valid_node(unsigned code, uint8_t page, uint8_t key)
+{
+    /* Euroburo fixed panel addresses, in the same order as PATCH. */
+    static const uint8_t panel[] = {
+        97, 98, 88, 89, 90, 91, 99, 100, 101, 87, 93, 94, 95, 96, 92
+    };
+    if (page == 127 && key >= 44) {
+        unsigned index = key - 44;
+        return index < sizeof panel && panel[index] == code;
+    }
+    return valid_port((struct zoib_port){page, key, 0});
+}
+
 static zoib_result topology(struct reply r, struct zoib_graph *g, struct zoib_node *nodes,
                             struct zoib_jack *jacks, struct zoib_wire *wires)
 {
@@ -178,11 +191,11 @@ static zoib_result topology(struct reply r, struct zoib_graph *g, struct zoib_no
         uint8_t tag = *take(&r, 1);
         if (tag == ZPM_NODE && !g->wire_count) {
             p = take(&r, ZPM_NODE_SIZE - 1);
-            if (!p || !get32(p) || p[8] > 15 || !valid_port((struct zoib_port){p[6], p[7], 0})) {
+            if (!p || !get32(p) || p[8] > 15) {
                 return ZOIB_EBADMSG;
             }
             unsigned code = get16(p + 4);
-            if (!valid_type_code(code)) {
+            if (!valid_type_code(code) || !valid_node(code, p[6], p[7])) {
                 return ZOIB_EBADMSG;
             }
             struct zoib_node node = { .id = get32(p), .code = code, .page = p[6], .key = p[7],

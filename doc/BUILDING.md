@@ -27,13 +27,5 @@ The source tree is split into three distinct parts:
 - Second are the packages that run on the pedal. Packages can offer services
   for other packages or implement modules you can use in your patches.
 
-  Packages come in three quality flavours, gstreamer style:
-  
-  * The good. These are good enough for daily use, should more-or-less stable, recommende
-  * The bad. Work in progress, might or might not work for you. Expect these to change
-  * The ugly. Work in progress, but might not build, might not work, might eat your DPS.
-
 - Third is the host part: a little SDK and cli tool for talking to the packages in the zoia
   over MIDI, and some other infrastructure (for example NAMv2 model pre-cooking)
-
-

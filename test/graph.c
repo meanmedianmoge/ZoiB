@@ -52,5 +52,15 @@ int main(void)
     graph.input[2] = 0; /* Not an input. */
     assert(zoib_patch_graph(patch, visit, &visits) == ZOIB_EBADMSG);
     assert(visits == 1);
+    graph.input[2] = 1;
+    graph.source[5] = 99;
+    graph.source[7] = graph.wire[1] = 127;
+    graph.source[8] = graph.wire[2] = 50;
+    assert(zoib_patch_graph(patch, visit, &visits) == ZOIB_OK);
+    graph.source[8] = graph.wire[2] = 51;
+    assert(zoib_patch_graph(patch, visit, &visits) == ZOIB_EBADMSG);
+    graph.source[8] = graph.wire[2] = 59;
+    assert(zoib_patch_graph(patch, visit, &visits) == ZOIB_EBADMSG);
+    assert(visits == 2);
     return 0;
 }
