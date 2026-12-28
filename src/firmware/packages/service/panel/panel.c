@@ -40,7 +40,7 @@ const struct zoib_MIDI_v2 *zpanel_midi ZOIB_IMPORTS;
 static const struct panel_view {
     const volatile uint8_t *base;
     unsigned extent;
-} views[] __attribute__((section(".data.zpanel_views"))) = {
+} views[] ZOIB_DATA("zpanel_views") = {
     [ZPANEL_LEDS] = {fw_led_txbuf, ZPANEL_LED_BYTES},
     [ZPANEL_HANDLERS] = {(const volatile uint8_t *)fw_ui_handlers, ZPANEL_HANDLER_BYTES},
     [ZPANEL_DISPLAY] = {fw_display_txbuf, ZPANEL_DISPLAY_BYTES},

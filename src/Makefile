@@ -59,6 +59,7 @@ help:
 	    '  windows  $(WIN_CLI) ($(WIN_CC))' \
 	    '  test-windows  Run Windows CLI and mock WinMM tests with Wine' \
 	    '  test     Run host tests (test/NAME for a single runner)' \
+	    '  test/macos  Universal SDK, offline compilers and native tests (macOS)' \
 	    '  release  Build and verify the distribution ZIP under ../release/' \
 	    '  manual   ../doc/zoib.md' \
 	    '  man      ../out/zoib.1 ../out/zoib.1.html (ronn)' \

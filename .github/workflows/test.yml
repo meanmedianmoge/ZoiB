@@ -17,6 +17,19 @@ jobs:
       - name: Run C and CLI tests
         run: make -j"$(nproc)" -C src test test/cli
 
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install GNU Make
+        run: command -v gmake || brew install make
+      - name: Check the universal SDK and run native compiler, DSP and regression tests
+        run: gmake -C src -j4 test/macos
+
   # Match the Debian 12 MinGW-w64 toolchain used for the release executable.
   cross:
     runs-on: ubuntu-latest

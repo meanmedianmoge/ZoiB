@@ -10,8 +10,13 @@
 #include "zoia.h"
 #include "zbase_private.h"
 
+#ifdef __APPLE__
+extern const struct zmod __start_zmods[] __asm("section$start$__DATA$zmods");
+extern const struct zmod __stop_zmods[] __asm("section$end$__DATA$zmods");
+#else
 extern const struct zmod __start_zmods[] __attribute__((weak, visibility("hidden")));
 extern const struct zmod __stop_zmods[] __attribute__((weak, visibility("hidden")));
+#endif
 
 static struct zreg registry;
 

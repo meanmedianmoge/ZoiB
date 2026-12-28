@@ -6,9 +6,13 @@
 TEST_DIR := .obj/host/test
 TEST_FLAGS := $(HOST_FLAGS) -Wall -Wextra -Werror -UNDEBUG
 # Files in the library column are prerequisites; the link uses only its flags.
+ifeq ($(shell uname -s),Darwin)
+include host/macos.mk
+else
 TEST_ZOIB := $(SDK)/lib/libzoib.so -L$(SDK)/lib -lzoib -Wl,-rpath,$(abspath $(SDK)/lib)
 TEST_ZHOST := $(NATIVE)/libzhost.so -L$(NATIVE) -lzhost -Wl,-rpath,$(abspath $(NATIVE))
 TEST_GC := -Wl,--gc-sections
+endif
 
 # Sources under ../test/ compile to $(TEST_DIR)/NAME/test/, the rest mirror src/.
 define test-cc

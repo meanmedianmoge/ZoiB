@@ -49,6 +49,14 @@ both suites locally, install Python 3, pkg-config and JACK development
 headers, then run `make -C src -j4 test test/cli`. The CLI tests use a
 temporary file for MIDI and require no running JACK server.
 
+On macOS, install the Xcode command line tools, Python 3 and GNU Make 4.3
+or later (`brew install make`). Run `gmake -C src -j4 test/macos` to build
+a universal `libzoib.dylib` and check its arm64 and x86_64 exports against
+`zoib.h`. CI runs on both Apple Silicon and Intel. Each runner loads the
+native library, checks ABI 5 and runs the C suites and the offline NAM
+and IR compiler tests. The compiler tests use a small command driver
+linked to the SDK. They need no MIDI device, JACK or firmware image.
+
 Run `make -C src test-windows` with 64-bit Wine to test the Windows CLI
 and mock WinMM driver offline. The tests cover port arguments, timed
 input, MIDI callbacks, error recovery, binary output and both compilers.

@@ -10,18 +10,22 @@
 enum zoib_quality { ZOIB_GOOD = 1, ZOIB_BAD = 2, ZOIB_UGLY = 3 };
 #ifdef ZOIB_HOST
 #define ZOIB_QUALITY(grade)
+/* Native tests link directly, without the pedal loader or its ELF sections. */
+#define ZOIB_DATA(name)
+#define ZOIB_IMPORTS
 #else
+#define ZOIB_DATA(name) __attribute__((section(".data." name)))
 #define ZOIB_QUALITY(grade) \
     static const uint32_t zoib_package_quality __attribute__((section(".zquality"), used)) = (grade)
-#endif
-
-/* Optional. Define zoib_exports as a typed table or a struct of tables. */
-#define ZOIB_EXPORTS __attribute__((section(".data.zoib_exports")))
 
 /* Define an externally linked typed pointer or a struct of typed pointers,
  * without an initializer. The loader binds these fields before zoib_init;
  * the package reads them directly throughout its lifetime. */
 #define ZOIB_IMPORTS __attribute__((section(".zoib_imports"), used))
+#endif
+
+/* Optional. Define zoib_exports as a typed table or a struct of tables. */
+#define ZOIB_EXPORTS ZOIB_DATA("zoib_exports")
 
 /* Optional. previous is the prior image's DATA for replacement, otherwise
  * NULL. Reject unsupported replacement. A failing init must publish nothing.

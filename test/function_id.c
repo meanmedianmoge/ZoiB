@@ -15,10 +15,6 @@
 #include "zbase_private.h"
 #include "../src/firmware/boot/zgraph.h"
 
-#ifdef __APPLE__
-#undef ZMOD_SECTION
-#define ZMOD_SECTION "__DATA,zmods"
-#endif
 #include "../src/firmware/packages/module/slope/slope.c"
 
 static unsigned calls;

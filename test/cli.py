@@ -75,18 +75,22 @@ class CompilerTests:
         self.assertFalse(self.device.exists())
 
 
-class Commands(CompilerTests, unittest.TestCase):
+class CommandTestCase(unittest.TestCase):
+    executable = ZOIB
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.device = Path(tmp.name) / 'midi'
 
     def cli(self, *args, status=0):
-        p = subprocess.run([ZOIB, *args], env=dict(os.environ, ZOIB_DEV=str(self.device)),
+        p = subprocess.run([self.executable, *args], env=dict(os.environ, ZOIB_DEV=str(self.device)),
                            stdin=subprocess.DEVNULL, capture_output=True, timeout=3)
         self.assertEqual(p.returncode, status, (args, p.stdout, p.stderr))
         return p
 
+
+class Commands(CompilerTests, CommandTestCase):
     def help(self, *args):
         p = self.cli(*args)
         self.assertFalse(p.stderr, args)

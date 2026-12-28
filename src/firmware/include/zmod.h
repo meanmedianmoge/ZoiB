@@ -155,10 +155,13 @@ struct zmod_spec {
 #define ZMOD_CV_IN(...)     { .dir = ZJACK_IN,  .type = ZJACK_CV,    __VA_ARGS__ }
 #define ZMOD_CV_OUT(...)    { .dir = ZJACK_OUT, .type = ZJACK_CV,    __VA_ARGS__ }
 
-/* Native ELF discovery uses a C-identifier section name and naturally
- * aligned records so __start_zmods..__stop_zmods can be walked as an array. */
+/* The native host walks the linker section as an array of aligned records. */
 #ifdef ZOIB_HOST
+#ifdef __APPLE__
+#define ZMOD_SECTION "__DATA,zmods"
+#else
 #define ZMOD_SECTION "zmods"
+#endif
 #define ZMOD_ALIGN   __alignof__(struct zmod)
 #else
 #define ZMOD_SECTION ".zmods"
