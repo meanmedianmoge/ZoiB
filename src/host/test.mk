@@ -45,23 +45,55 @@ test/$(1): $(TEST_DIR)/$(1)/$(1)
 test: test/$(1)
 endef
 
+TEST_FW := -Ifirmware/include -Ifirmware/native
+TEST_NATIVE := -std=c11 -DZOIB_HOST $(TEST_FW)
+
+# Generate the loader's code bounds and hook guards from the firmware ABI.
+# Host tests need neither the stock binary nor the Blackfin toolchain.
+$(TEST_DIR)/fwlayout/fwlayout.h: $(ABI) build/syms.py | check-dirs
+	$(call step,GEN) $(PYTHON) build/syms.py $(@D)
+
+TEST_ZPK_SRC := $(ZPK_SRC) firmware/zpk/load.c firmware/zpk/hooks.c firmware/zpk/zpk_hooks.c \
+                firmware/boot/interfaces.c
+$(eval $(call host-test,zpk,../test/zpk.c $(TEST_ZPK_SRC),$(TEST_NATIVE) -I$(TEST_DIR)/fwlayout,-lz))
+$(zpk_test_objs): $(TEST_DIR)/fwlayout/fwlayout.h
+
 $(eval $(call host-test,clock,../test/clock.c,-std=c11 -Ihost/libzoib/include,$(TEST_ZOIB)))
 $(eval $(call host-test,graph,../test/graph.c host/libzoib/patch/graph.c,-std=c11 -Ihost/libzoib -Ihost/libzoib/include -Ihost/libzoib/patch,))
 $(eval $(call host-test,ir,../test/ir.c host/libzoib/ir.c,-std=c11 -Ihost/libzoib -Ihost/libzoib/include,-lm))
-$(eval $(call host-test,reset,../test/reset.c host/libzoib/session.c host/libzoib/monitor.c shared/wire/zlink.c,-std=c11 -DZOIB_HOST -Ifirmware/include -Ifirmware/native -Ihost/libzoib/include -Ihost/libzoib -ffunction-sections,$(TEST_GC)))
-$(eval $(call host-test,iq,../test/iq.c,-std=c11 -DZOIB_HOST -Ifirmware/include -Ifirmware/native,$(TEST_ZHOST) -lm))
+$(eval $(call host-test,reset,../test/reset.c host/libzoib/session.c host/libzoib/monitor.c shared/wire/zlink.c,$(TEST_NATIVE) -Ihost/libzoib/include -Ihost/libzoib -ffunction-sections,$(TEST_GC) -lz))
+$(eval $(call host-test,modules,../test/modules.c,$(TEST_NATIVE),$(TEST_ZHOST) -lm))
+$(eval $(call host-test,iq,../test/iq.c,$(TEST_NATIVE),$(TEST_ZHOST) -lm))
 $(eval $(call host-test,conv,../test/conv.c ../test/conv-cache.c,-std=c11 -DZOIB_HOST -Ifirmware/include -Ifirmware/lib -Ifirmware/native -Ifirmware/packages/module/conv,-lm,../test/conv.c:-fsanitize=thread))
 $(eval $(call host-test,display,../test/display.c host/libzoib/panel.c host/libzoib/display.c host/libzoib/render.c host/zoib/display.c host/zoib/render.c,-std=c11 -DZOIB_HOST -Ifirmware/include -Ihost/libzoib -Ihost/libzoib/include,))
 
 # Fork-specific regressions. The older assert-based binaries ignore -v.
-TEST_FW := -Ifirmware/include -Ifirmware/native
-TEST_SD := -std=c99 -DZOIB_HOST $(TEST_FW) -Ifirmware/packages/service/sdmidi
+TEST_SDMIDI := firmware/packages/service/sdmidi
+TEST_SD := -std=c99 -DZOIB_HOST $(TEST_FW) -I$(TEST_SDMIDI)
+$(eval $(call host-test,sdmidi,../test/sdmidi.c $(TEST_SDMIDI)/service.c $(TEST_SDMIDI)/client.c $(LINK_SRC),$(TEST_SD) -Ihost/libzoib/include,$(TEST_ZOIB) -lz))
+$(eval $(call host-test,asset,../test/asset.c,$(TEST_SD) -Ifirmware/lib,))
 $(eval $(call host-test,load_sd,../test/load_sd.c,$(TEST_SD),))
 $(eval $(call host-test,resume,../test/resume.c,$(TEST_SD),))
 $(eval $(call host-test,patch_wires,../test/patch_wires.c,-std=c11 $(TEST_FW),))
-$(eval $(call host-test,patchmid,../test/patchmid.c $(LINK_SRC),-std=c11 $(TEST_FW) -Ihost/libzoib/include,$(TEST_ZOIB)))
-$(eval $(call host-test,function_id,../test/function_id.c firmware/native/firmware.c firmware/packages/system/zbase/proxy.c firmware/boot/zgraph.c,-std=c11 -DZOIB_HOST $(TEST_FW) -Ifirmware/lib,-lm))
-$(eval $(call host-test,submenu,../test/submenu.c,-std=c11 -DZOIB_HOST $(TEST_FW),))
+$(eval $(call host-test,patchmid,../test/patchmid.c $(LINK_SRC),$(TEST_NATIVE) -Ihost/libzoib/include,$(TEST_ZOIB) -lz))
+$(eval $(call host-test,patch_transfer,../test/patch_transfer.c $(LINK_SRC),$(TEST_NATIVE) -Ihost/libzoib/include,$(TEST_ZOIB) -lz))
+$(eval $(call host-test,function_id,../test/function_id.c firmware/native/firmware.c firmware/packages/system/zbase/proxy.c firmware/boot/zgraph.c,$(TEST_NATIVE) -Ifirmware/lib,-lm))
+$(eval $(call host-test,submenu,../test/submenu.c,$(TEST_NATIVE),))
+
+.PHONY: test/zmods test/zpk-layout
+test: test/zmods test/zpk-layout
+test/zpk-layout: $(firstword $(TEST_ZOIB))
+	$(call step,TEST,zpk-layout) $(PYTHON) ../test/zpk_layout.py $< $(if $(filter 1,$(verbose)),-v)
+
+test/zmods:
+	$(call step,TEST,zmods) $(PYTHON) ../test/dsp_isolation.py $(if $(filter 1,$(verbose)),-v)
+
+# Optional integration with a separate desktop Librarian checkout.
+LIBRARIAN ?= ../../zoia_lib
+LIBRARIAN_PYTHON ?= $(PYTHON)
+.PHONY: test/librarian
+test/librarian: $(TEST_DIR)/patch_transfer/patch_transfer $(firstword $(TEST_ZOIB))
+	$(call step,TEST,librarian) $(LIBRARIAN_PYTHON) -B ../test/librarian.py "$(LIBRARIAN)" $^ $(if $(filter 1,$(verbose)),-v)
 
 .PHONY: test/cli
 test/cli: $(CLI)

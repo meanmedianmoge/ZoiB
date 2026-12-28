@@ -1,4 +1,6 @@
 """Validate the retained Blackfin link and build a ZoiB package."""
+from __future__ import annotations
+
 from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
@@ -13,7 +15,7 @@ import zoib
 import zmods
 
 from wire import (C, HEADER, DEP, RECORD, HOOK, Hook, InterfaceManifest, Interface,
-                  CONTRACT, INTERFACE, Package, parse_package, align, fits, value_bytes,
+                  CONTRACT, FIELDS, INTERFACE, Package, parse_package, align, fits, value_bytes,
                   checksum, check_base, SD_BASE, SD_LOAD_MIN, SD_END, ARENA_BYTES)
 
 FW = Path(__file__).resolve().parents[1]
@@ -99,13 +101,50 @@ def header_constants(path, prefix):
                                               path.read_text(), re.M)}
 
 
-if (C != (header_constants(FW / 'shared/zpk/zpk.h', 'ZPK_') |
-          header_constants(FW / 'firmware/zpk/load.h', 'ZPK_')) or
-        (SD_BASE, SD_LOAD_MIN, SD_END, C['ALIGN']) != (zoib.BASE, zoib.LOAD_MIN, zoib.END, zoib.LOAD_ALIGN) or
-        HEADER.size != C['HEADER'] or RECORD.size != C['RECORD'] or HOOK.size != C['HOOK_SIZE'] or C['SUM_OFFSET'] != 32 or
-        HEADER.size + CONTRACT.size != C['CONTRACT_HEADER'] or INTERFACE.size != C['INTERFACE_SIZE'] or
-        DEP.size != C['NAME_SIZE'] or C['NAME_OFFSET'] != 48):
-    raise ValueError('host and stage1 ZPK layouts differ')
+def wire_fields(*layouts):
+    """Yield offset and format for each field, including repeated integers."""
+    offset = 0
+    for layout in layouts:
+        if not re.fullmatch(r'<(?:(?:[1-9]\d*)?[IHs])+', layout.format):
+            raise ValueError(f'unsupported ZPK layout {layout.format!r}')
+        for count, code in re.findall(r'(\d*)([IHs])', layout.format):
+            field = count + code if code == 's' else code
+            for _ in range(1 if code == 's' else int(count or 1)):
+                yield offset, field
+                offset += struct.calcsize('<' + field)
+
+
+def validate_layout():
+    """Check the packer against the shared SDK/firmware reader and stage1."""
+    declared = (header_constants(FW / 'shared/zpk/zpk.h', 'ZPK_') |
+                header_constants(FW / 'firmware/zpk/load.h', 'ZPK_'))
+    if declared != C:
+        changed = sorted(k for k in declared.keys() | C.keys() if declared.get(k) != C.get(k))
+        raise ValueError('ZPK constants disagree: ' + ', '.join(changed))
+    if (SD_BASE, SD_LOAD_MIN, SD_END, C['ALIGN']) != (zoib.BASE, zoib.LOAD_MIN, zoib.END, zoib.LOAD_ALIGN):
+        raise ValueError('host and stage1 package arenas differ')
+    if (HEADER.size != C['HEADER'] or HEADER.size + CONTRACT.size != C['CONTRACT_HEADER'] or
+            RECORD.size != C['RECORD'] or HOOK.size != C['HOOK_SIZE'] or
+            INTERFACE.size != C['INTERFACE_SIZE'] or DEP.size != C['NAME_SIZE']):
+        raise ValueError('host and stage1 ZPK record sizes differ')
+
+    formats = {name: f"{C[name + '_SIZE']}s" for name in ('BUILD', 'NAME', 'KIND')}
+    formats.update(PROVIDES='H', REQUIRES='H')
+    for layout, expected in ((DEP, [formats['NAME']]), (INTERFACE, [formats['NAME'], 'H', 'H']),
+                             (RECORD, ['I'] * 3), (HOOK, ['I'] * 4)):
+        if [code for _, code in wire_fields(layout)] != expected:
+            raise ValueError(f'unexpected ZPK record format {layout.format!r}')
+
+    fields = list(wire_fields(HEADER, CONTRACT))
+    if len(fields) != len(FIELDS):
+        raise ValueError('unexpected ZPK header or contract field count')
+    for name, actual in zip(FIELDS, fields):
+        expected = C[name + '_OFFSET'], formats.get(name, 'I')
+        if actual != expected:
+            raise ValueError(f'ZPK {name} (offset, format): expected {expected}, got {actual}')
+
+
+validate_layout()
 
 
 def check_target(pkg: Package, target: Target) -> zmods.Module | None:

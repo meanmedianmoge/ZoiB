@@ -9,6 +9,7 @@ identically despite different alignment. All contributors must use the
 ordinary target C layout/calling convention; matching DWARF evidence does
 not establish that precondition or prove full ABI compatibility.
 """
+from __future__ import annotations
 
 from dataclasses import dataclass, field
 import os

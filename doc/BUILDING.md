@@ -82,21 +82,56 @@ binary out even if an earlier build exists in `out/`.
 
 ## Automated tests
 
-Run the C tests on Linux with GCC, GNU Make and the zlib development headers.
+Run the host tests on Linux with GCC, GNU Make, Python 3 and the zlib development headers.
 They run offline without the stock firmware image, Blackfin tools or a pedal.
 
 ```sh
 make -C src -j4 test
-make -C src test/submenu verbose=1
+make -C src test/zpk test/zpk-layout test/modules test/iq verbose=1
+make -C src test/asset test/submenu verbose=1
+make -C src test/sdmidi test/zmods verbose=1
+make -C src test/patchmid test/patch_transfer verbose=1
 ```
 
 Use `test/NAME` for one C runner. The default run saves each runner's output
-in `src/.obj/host/test/NAME/NAME.log` and prints it on failure. The submenu
-tests run PATCH with simulated stock screen callbacks and graph maintenance.
-Verify the actual panel and encoder separately on hardware.
+in `src/.obj/host/test/NAME/NAME.log` and prints it on failure.
+
+- `test/zpk` builds synthetic packages and runs the package parser, loader,
+  hook checks and interface binding against a simulated resident. It uses
+  the stock code bounds generated from the checked-in firmware definitions.
+- `test/zpk-layout` checks the Python packer against the field offsets in the
+  shared C headers. It also reads a synthetic package with the SDK and checks
+  that both readers reject truncated or corrupted files.
+- `test/modules` checks Repitch pitch shifts, Transport and Sync LFO timing,
+  and the response of Slope Filter in both current and legacy layouts.
+- `test/iq` checks I/Q gain, phase and sideband rejection, and verifies that
+  Slope Filter and I/Q keep their distinct IDs.
+- `test/sdmidi` exercises the SDMIDI v2 service and its SDFS v1 client against
+  an in-memory card. SDK tests send framed MIDI requests to the service to
+  check package uploads, replacement, read-back and directory paging.
+- `test/patchmid` shares the framed MIDI loopback with `test/sdmidi` and
+  checks the round trips, wire bytes and patch scans for slot and parameter edits.
+- `test/patch_transfer` runs SDK uploads and downloads through the MONITOR
+  MIDI router and PATCHMID. It checks raw and compressed blocks, zero padding,
+  lost replies, checksum failures, activation delays and recovery. A simulated
+  PATCH provider holds the live image in memory. Graph validation and DSP
+  activation still need separate testing.
+- `test/display` and `test/reset` replay the steps needed by each case so
+  a failure can be reproduced in isolation. For example, run
+  `src/.obj/host/test/reset/reset -v -t lost_reset_reply_is_not_resent`.
+- `test/ir` checks sample rate conversion and WAV decoding for one to four
+  channels, including mono duplication and the first two channels of wider files.
+- `test/zmods` checks DSP dependencies with synthetic object symbols. The
+  pedal build checks the compiled objects too. DSP code can reference stock
+  symbols in `MODULE_IO` in `src/build/syms.py`. NAM and IR Room also use
+  `fw_free` and `memset`. Keep other firmware calls in adapters.
+- `test/asset` checks the NAM and IR Room picker with simulated panel and SD
+  callbacks, including saved options, read failures and patch changes mid-scan.
+- `test/submenu` runs PATCH with simulated stock screen callbacks and graph
+  maintenance. Verify the actual panel and encoder separately on hardware.
 
 GitHub Actions also runs the CLI tests on pushes and pull requests. To run
-both suites locally, install Python 3, pkg-config and JACK development
+both suites locally, also install pkg-config and JACK development
 headers, then run `make -C src -j4 test test/cli`. The CLI tests use a
 temporary file for MIDI and require no running JACK server.
 
@@ -109,10 +144,32 @@ pair tests discovery, ping, timeout and panel control without sending to
 hardware. Only this last test skips when the MIDI server is unavailable.
 
 Run `make -C src test-windows` with 64-bit Wine to test the Windows CLI
-and mock WinMM driver offline. The tests cover port arguments, timed
-input, MIDI callbacks, error recovery, binary output and both compilers.
+and mock WinMM driver offline. The mock reports individual tests for
+platform I/O, MIDI ports and timed stdin. To isolate a failure, run
+`wine src/.obj/host/windows/winmm-test.exe -v -t stdin_line_is_read`
+with the test name from the log. The Python suite also checks binary
+output, CLI arguments and the NAM and IR compilers.
 CI runs the same executables on a Windows runner. A real MIDI connection
 still needs a pedal for verification.
+
+### Desktop Librarian integration
+
+The optional `test/librarian` target uses the desktop app's Python backend
+and the SDK built from this checkout. With `ZoiB` and `zoia_lib` in the same
+parent directory, run the following from the ZoiB root. Use GNU Make
+(`gmake` on macOS) and the Python environment with the app's dependencies.
+
+```sh
+make -C src test/librarian LIBRARIAN_PYTHON=../../zoia_lib/venv/bin/python
+```
+
+For a different layout, set `LIBRARIAN` to the desktop checkout and
+`LIBRARIAN_PYTHON` to its Python executable. Relative paths start at `src/`.
+The tests use pipes for MIDI and temporary files for backups. They cover
+a confirmed send and read-back, an edited Euroburo patch, cancellation,
+a competing edit during confirmation and a failed load. No MIDI hardware
+or installed SDK is required. The default `test` target runs the native
+transfer tests independently of the desktop app.
 
 # Source tree layout
 

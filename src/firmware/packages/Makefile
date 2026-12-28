@@ -23,7 +23,7 @@ BOOTSTRAP := $(call objects,$(PACKAGE),$(addprefix $(system)/zbase/,$(bootstrap)
 MODULE_ADAPTER := $(PACKAGE)/$(module)/sd_module.o
 TIME_ADAPTER := $(PACKAGE)/$(module)/sd_time.o $(PACKAGE)/$(module)/sd_clock.o
 MODULE_TIME := $(PACKAGE)/$(module)/libztime.a
-ASSET := $(PACKAGE)/$(module)/sd_asset.o
+ASSET := $(PACKAGE)/$(module)/sd_asset.o $(PACKAGE)/$(module)/asset_picker.o
 FS := $(PACKAGE)/$(service)/sdmidi/client.o
 FS_BACKEND := $(PACKAGE)/$(service)/sdmidi/fs.o
 include firmware/packages/module/Makefile

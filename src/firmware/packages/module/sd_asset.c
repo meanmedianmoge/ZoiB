@@ -137,13 +137,13 @@ static void advance(struct zsched_work *item)
     switch (job.phase) {
     case WATCH:
         /* Follow the surviving instance's options, including editor Back. */
-        if (asset_format.browsing() || current()) break;
+        if (asset_browsing() || current()) break;
         memcpy(job.key, job.owner->opt+1, sizeof job.key);
         job.valid = 1;
         job.error = ZOIB_OK;
         *job.status = READING;
         if (asset_format.reset) asset_format.reset(job.owner);
-        if (!asset_format.filename(job.key, job.name)) finish(ZOIB_EOPTIONS);
+        if (!asset_filename(job.key, job.name)) finish(ZOIB_EOPTIONS);
         else enter(OPEN);
         break;
     case OPEN:

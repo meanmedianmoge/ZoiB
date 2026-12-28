@@ -19,8 +19,9 @@
  * - register exactly one descriptor per module. Helpers may be shared between
  *   its source files, never between modules. Keep other functions static;
  * - define no writable DSP data (.data, .bss): state lives at inst->state;
- * - use the module helpers and ztime.h for portable DSP. Include zoia.h
- *   explicitly when using stock firmware declarations.
+ * - use the module helpers and ztime.h for portable DSP. Stock symbols
+ *   in DSP objects are restricted to MODULE_IO (build/syms.py) and the
+ *   per-module exceptions in build/zmods.py. Keep device I/O in adapters.
  * The function id is stored in patches: never change it, never reuse it.
  */
 #ifndef ZMOD_H

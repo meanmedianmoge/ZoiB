@@ -6,6 +6,8 @@
 #include "live.h"
 #include "zpackage.h"
 
+ZOIB_ASSERT(ZPATCH_OPTIONS == ZOIA_NOPTS, patch_options);
+
 /* The allocator can immediately reuse a freed instance, even at the same
  * location. Retire its identity at destruction, not on the next host scan. */
 static struct identity {
@@ -53,7 +55,7 @@ static int ordinary(const zdesc_t *d)
 {
     /* The sampler owns an additional edit session (callbacks +2c..+34)
      * and file selector. Never emulate that lifecycle as a plain option. */
-    return d->nopts <= 8 && !d->cb[2] && !d->cb[3] && !d->cb[4] &&
+    return d->nopts <= ZOIA_NOPTS && !d->cb[2] && !d->cb[3] && !d->cb[4] &&
            (!d->extra || d->extra[1] != 1) && fw_template_listed(d);
 }
 
@@ -477,7 +479,7 @@ static zoib_result configure(const struct zpatch_edit *e, zinst_t *old, word wor
         return ZOIB_EOPTIONS;
     }
 
-    uint8_t opts[8] = { 0 };
+    uint8_t opts[ZOIA_NOPTS] = { 0 };
 
     if (old) {
         memcpy(opts, old->opt, sizeof opts);

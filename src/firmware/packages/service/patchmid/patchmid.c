@@ -13,6 +13,9 @@
 
 ZOIB_QUALITY(ZOIB_BAD);
 
+ZOIB_ASSERT(ZPATCH_OPTIONS == ZPM_OPTIONS, patch_wire_options);
+ZOIB_ASSERT(10 + ZPM_OPTIONS == ZPM_NODE_SIZE, patch_node_size);
+ZOIB_ASSERT(ZPM_EDIT_CODE_OFFSET + 3 + ZPM_OPTIONS == ZPM_EDIT_SIZE, patch_edit_size);
 ZOIB_ASSERT(ZPATCH_WORDS * 4 == ZPM_IMAGE_BYTES && ZPATCH_MIN * 4 == ZPM_MIN_BYTES, patch_limits);
 
 ZOIB_ASSERT(2 + 6 + FRAGMENT <= ZL_MAX_PAYLOAD, patch_fragment_fits);
@@ -191,7 +194,7 @@ static zoib_result node_record(const struct zpatch_node *m, void *ctx)
     p[7] = m->page;
     p[8] = m->key;
     p[9] = m->color;
-    memcpy(p + 10, m->options, 8);
+    memcpy(p + 10, m->options, ZPM_OPTIONS);
     return ZOIB_OK;
 }
 
@@ -380,7 +383,7 @@ static zoib_result start_transfer(uint8_t *p, unsigned op, const uint8_t *a, uns
         if (r != ZOIB_OK) {
             return r;
         }
-        s.sum = mz_adler32(1, (const uint8_t *)s.image, s.length);
+        s.sum = ztransfer_adler(1, (const uint8_t *)s.image, s.length);
         s.phase = DOWNLOAD;
     }
 
@@ -551,7 +554,7 @@ static zoib_result edit_graph(uint8_t *p, const uint8_t *a, unsigned len, unsign
     };
     memcpy(&edit.first, a + 5, 3);
     memcpy(&edit.second, a + 8, 3);
-    memcpy(edit.options, a + ZPM_EDIT_CODE_OFFSET + 3, 8);
+    memcpy(edit.options, a + ZPM_EDIT_CODE_OFFSET + 3, ZPM_OPTIONS);
 
     zoib_result r = start_ready();
     if (r != ZOIB_OK) {
@@ -596,7 +599,7 @@ static zoib_result read_block(uint8_t *p, const uint8_t *in, unsigned raw, unsig
 static zoib_result write_block(uint8_t *out, unsigned raw, uint32_t sum)
 {
     if (raw == s.buffered) {
-        if (mz_adler32(1, s.block, raw) != sum) {
+        if (ztransfer_adler(1, s.block, raw) != sum) {
             return ZOIB_EINTEGRITY;
         }
         memcpy(out, s.block, raw);
@@ -673,7 +676,7 @@ static zoib_result transfer(uint8_t *p, unsigned op, const uint8_t *a, unsigned 
             return ZOIB_EINVAL;
         }
         s.phase = IDLE;
-        if (mz_adler32(1, bytes, s.length) != s.sum) {
+        if (ztransfer_adler(1, bytes, s.length) != s.sum) {
             return ZOIB_EINTEGRITY;
         }
         int pending;

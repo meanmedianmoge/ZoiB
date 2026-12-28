@@ -1,11 +1,11 @@
-#include "zhost.h"
 #include "test.h"
+#include "module.h"
 #include <inttypes.h>
 #include <complex.h>
 #include <math.h>
 #include <string.h>
 
-enum { SLOPE = 15, IQ = 17, N = 32768, START = ZOIA_BLOCK - 1, FREQS = 400 };
+enum { N = 32768, START = ZOIA_BLOCK - 1, FREQS = 400 };
 static const int32_t levels[2] = { INT32_MIN, 1 << 21 };
 static const char *const level_names[2] = { "full", "minus60db" };
 
@@ -21,17 +21,12 @@ static unsigned freqs;
 static enum greatest_test_res impulse(unsigned k)
 {
     zinst_t *s;
-    int32_t input[ZOIA_BLOCK] = { [START] = levels[k] };
+    static int32_t input[N];
+    input[START] = levels[k];
     ASSERT_RC(ZOIB_OK, zhost_create(IQ, NULL, 0, &s));
-    for (int n = 0; n < N; n += ZOIA_BLOCK) {
-        ASSERT_RC(ZOIB_OK, zhost_write_audio(s, 0, input, ZOIA_BLOCK));
-        ASSERT_RC(ZOIB_OK, zhost_process(s));
-        ASSERT_RC(ZOIB_OK, zhost_read_audio(s, 1, i[k] + n, ZOIA_BLOCK));
-        ASSERT_RC(ZOIB_OK, zhost_read_audio(s, 2, q[k] + n, ZOIA_BLOCK));
-        input[START] = 0;
-    }
+    enum greatest_test_res rc = process(s, N, AUDIO({0, input}), AUDIO({1, i[k]}, {2, q[k]}));
     zhost_destroy(s);
-    PASS();
+    return rc;
 }
 
 static enum greatest_test_res response(unsigned k)
@@ -45,7 +40,7 @@ static enum greatest_test_res response(unsigned k)
 
 static void transform(double hz)
 {
-    double complex step = cexp(-I * (2 * acos(-1.) * hz / 48000));
+    double complex step = cexp(-I * (2 * acos(-1.) * hz / RATE));
     double complex x = 0, y = 0;
     for (int n = N - 1; n >= START; --n) {
         x = x * step + i[0][n];

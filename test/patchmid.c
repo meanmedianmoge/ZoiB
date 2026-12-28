@@ -1,38 +1,11 @@
-/* SDK <-> framed loopback <-> actual PatchMid handler, with stock globals
- * and the on-device PATCH provider stubbed. From the repository root:
- * cc -std=c11 -Isrc/shared -Isrc/firmware/include -Isrc/firmware/native \
- *    -Isrc/host/libzoib -Isrc/host/libzoib/include test/patchmid.c \
- *    src/host/libzoib/{,patch/}*.c src/shared/wire/zlink.c \
- *    src/shared/zpk/zpk.c -lz -lm -o /tmp/patchmid-test && /tmp/patchmid-test
- */
-#define ZOIB_HOST
-#include "zoib.h"
-#include "zpackage.h"
-#undef ZOIB_IMPORTS
-#define ZOIB_IMPORTS
+/* SDK round trips, wire bytes and graph scans for live edits and meters. */
+#include "fake/loopback.h"
+#include "fake/patchmid.h"
 #include "wire/monitor.h"
-#include <assert.h>
 #include <stdio.h>
-#include <string.h>
-#include <stdlib.h>
 
-static unsigned fw_current_slot(void) { return 40; }
-static unsigned fw_graph_busy(void) { return 0; }
-static void fw_jack_turn(void) {}
-static void (*fw_screen_turn)(void);
-static unsigned fw_load_state, fw_sort_index, fw_dsp_meter = 800, fw_dsp_cycles = 235930;
-#define mz_compress(...) (abort(), 0)
-#define mz_adler32(...) (abort(), 0u)
-#include "../src/firmware/packages/service/patchmid/patchmid.c"
-int zsd_test_inflate_init(struct ztransfer_stream *s) { (void)s; abort(); }
-int zsd_test_inflate(struct ztransfer_stream *s, int c) { (void)s; (void)c; abort(); }
-int zsd_test_inflate_end(struct ztransfer_stream *s) { (void)s; abort(); }
-uint32_t zsd_test_adler(uint32_t a, const uint8_t *p, unsigned n)
-{ (void)a; (void)p; (void)n; abort(); }
-
-static unsigned scans, writes, messages, bytes, current = 10000;
-static uint8_t reply[ZL_MAX_WIRE];
-static unsigned length;
+static unsigned scans, writes, current = 10000;
+static struct loopback bus;
 
 static zoib_result observe_patch(struct zpatch_observation *o)
 {
@@ -57,60 +30,31 @@ static zoib_result set_param(const struct zpatch_address *a, const struct zpatch
     return ZOIB_OK;
 }
 
-static zoib_result send_midi(void *ctx, const uint8_t *in, size_t n)
+static zoib_result dispatch_patch(unsigned service, uint8_t *payload, unsigned length, unsigned *size)
 {
-    (void)ctx;
-    uint8_t body[ZL_MAX_PACKED];
-    unsigned count;
-    assert(n >= 5 && n <= ZL_MAX_WIRE);
-    memcpy(body, in + 4, n - 5);
-    assert(zl_body(body, n - 5, &count) == ZOIB_OK && count >= 4);
-    unsigned size;
-    if (body[0] == ZMON_SERVICE) {
-        assert(body[3] == ZMON_PING && count == 8);
-        memmove(body + 2, body + 4, 4);
-        size = 4;
-    } else {
-        assert(body[0] == ZPM_SERVICE);
-        zoib_result result = command(body + 2, count - 2, &size);
-        if (result) {
-            body[0] |= ZL_ERROR;
-            zput_le(body + 2, result, 2);
-            size = 2;
-        }
+    if (service == ZMON_SERVICE) {
+        assert(length == 6 && payload[1] == ZMON_PING);
+        memmove(payload, payload + 2, 4);
+        *size = 4;
+        return ZOIB_OK;
     }
-    body[0] |= ZL_REPLY;
-    assert(zl_frame(reply, body, size + 2, &length) == ZOIB_OK);
-    bytes += n + length;
-    ++messages;
-    return ZOIB_OK;
+    assert(service == ZPM_SERVICE);
+    return command(payload, length, size);
 }
-
-static zoib_result recv_midi(void *ctx, uint8_t *out, size_t cap, unsigned ms, size_t *n)
-{
-    (void)ctx; (void)ms;
-    assert(length && length <= cap);
-    memcpy(out, reply, length);
-    *n = length;
-    length = 0;
-    return ZOIB_OK;
-}
-
-static zoib_result now(void *ctx, uint64_t *ms) { (void)ctx; *ms = 12345; return ZOIB_OK; }
-static zoib_result delay(void *ctx, unsigned ms) { (void)ctx; (void)ms; return ZOIB_OK; }
 
 static void report(const char *what, unsigned expected, unsigned wire_bytes, unsigned walks)
 {
-    printf("%s: %u round trips, %u bytes, %u scans\n", what, messages, bytes, scans);
-    assert(messages == expected && bytes == wire_bytes && scans == walks);
-    messages = bytes = scans = 0;
+    printf("%s: %u round trips, %u bytes, %u scans\n", what, bus.messages, bus.bytes, scans);
+    assert(bus.messages == expected && bus.bytes == wire_bytes && scans == walks);
+    bus.messages = bus.bytes = scans = 0;
 }
 
 int main(void)
 {
     static const struct zoib_PATCH_v9 provider = {.observe = observe_patch, .param = set_param};
     zpm_imports.graph = &provider;
-    struct zoib_io io = {NULL, send_midi, recv_midi, now, delay};
+    bus = (struct loopback){ .dispatch = dispatch_patch, .clock_ms = 12345 };
+    struct zoib_io io = loopback_io(&bus);
     zoib_session *s;
     zoib_patch *p;
     assert(!zoib_create(&io, 100, 1, &s) && !zoib_patch_create(s, &p));

@@ -1,6 +1,12 @@
 name: test
 
-on: [push, pull_request]
+# Release tags point at the tested branch commit. Avoid requesting a
+# second pair of scarce hosted Mac runners for the same revision.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read

@@ -53,7 +53,7 @@ with tempfile.TemporaryDirectory() as tmp:
     run(cli, 'midi', 'list', 'jack', status=2)
     run(cli, 'ping', status=2)
     run(cli, '-d', 'winmm:1,x', 'ping', status=2)
-    result = run(mock)
+    result = run(mock, '-v')
     assert result.startswith(b'\x00\n\r\x1a\xff') and result.endswith(b'passed\n')
     print(result[5:].decode().strip())
 
