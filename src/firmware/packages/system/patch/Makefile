@@ -1,1 +1,1 @@
-sources := patch.c edit.c
+sources := patch.c edit.c wires.c

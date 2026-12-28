@@ -4,7 +4,17 @@ ZoiB is an unofficial firmware extension for the ZOIA, allowing full control ove
 
 Using this alt firmware in combination with the ZOIA Librarian (https://github.com/meanmedianmoge/zoia_lib) is recommended, as the app allows for quick installation and management of the extra modules & settings as well as communication of MIDI to perform Live Editing of patches on the hardware while connected.
 
-## Current additions (v2.5.0)
+## Live editing in v2.5.1
+
+Quick refresh reads the slot and DSP counters without scanning the patch.
+Knob and cable gain edits take one MIDI round trip. Patch keeps audio
+interrupts enabled while gathering cables for edit checks.
+
+Already running ZoiB 2.5.0? Save your edits, power off and back up the card.
+Copy `extras/patch.zpk` and `extras/patchmid.zpk` into `/ZOIB/` on the SD
+card and reboot. The firmware image and bootloader are unchanged.
+
+## Current additions
 Modules
 - Repitch, an updated pitch shifter with micro-shift and up to +/- 5 octaves
 - Slope Filter, an updated LPF/HPF with 12, 24, and 48 dB/oct slopes (stock uses 6)
@@ -21,7 +31,6 @@ Modules
 - MP3 "Lossy" compression effect
 - Wavetable oscillator
 - Resonators
-- Polyphonic pitch detection?
 
 Settings
 - 14-bit MIDI control?

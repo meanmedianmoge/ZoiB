@@ -321,8 +321,25 @@ ZOIB_API zoib_result zoib_patch_revision(zoib_patch *, uint32_t *out);
 
 /* Returns a bit mask. Check COLOR before specifying a colour, STRENGTH
  * before connect_at and CV before sampling a jack. */
-enum zoib_patch_feature { ZOIB_PATCH_COLOR = 1u, ZOIB_PATCH_STRENGTH = 2u, ZOIB_PATCH_CV = 4u };
+enum zoib_patch_feature {
+    ZOIB_PATCH_COLOR = 1u, ZOIB_PATCH_STRENGTH = 2u, ZOIB_PATCH_CV = 4u,
+    ZOIB_PATCH_METER = 8u, ZOIB_PATCH_CHECKED_SET = 16u
+};
 ZOIB_API zoib_result zoib_patch_features(zoib_patch *, uint32_t *out);
+
+/* Optional v3 extensions. Check the corresponding feature before use.
+ * The meter does not inspect the patch or supply a guard for editing. */
+struct zoib_meter {
+    uint32_t slot;
+    uint16_t dsp_tenths;
+    uint8_t dsp_source;
+};
+ZOIB_API zoib_result zoib_patch_meter(zoib_patch *, struct zoib_meter *);
+/* Compare slot, revision, values and the old control in one transaction.
+ * On success only the values fingerprint changes. Re-read on any error. */
+ZOIB_API zoib_result zoib_patch_checked_set(zoib_patch *, const struct zoib_address *,
+    uint16_t value, uint16_t expected, uint32_t slot, uint32_t revision, uint32_t values,
+    uint32_t *new_values);
 
 enum zoib_operation {
     ZOIB_INSERT, ZOIB_DELETE, ZOIB_MOVE, ZOIB_CONFIGURE, ZOIB_CONNECT, ZOIB_DISCONNECT

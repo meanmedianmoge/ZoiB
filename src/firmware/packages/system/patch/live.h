@@ -38,6 +38,8 @@ static inline zoib_result patch_lookup(unsigned fid, const struct zmod **out)
 }
 
 int patch_readable(void);
+/* Borrowed until the next lookup or graph change. Never free the list. */
+zoib_result patch_connections(zlist_t **out);
 zoib_result patch_observe(struct zpatch_observation *);
 word patch_module_words(const zinst_t *);
 zjack_t *patch_resolve(struct zpatch_port);

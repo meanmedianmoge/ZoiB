@@ -18,7 +18,8 @@
 enum op {
     SNAPSHOT, READ, FETCH, BEGIN, DATA, BLOCK, COMMIT, STATUS,
     PARAMS, INSPECT, SET, COMPARE_SET, TYPES, GRAPH, REVISION, EDIT,
-    OBSERVE = 17, GUARDED_SET, FEATURES, SAMPLE_CV
+    OBSERVE = 17, GUARDED_SET, FEATURES, SAMPLE_CV,
+    METER, CHECKED_SET
 };
 #define ZPM_OBSERVE_DSP 1 /* optional request byte: append meter u16 and block cycles u32 */
 /* Type codes are u16le; sizes below exclude labels and optional fields. */
@@ -29,6 +30,12 @@ enum op {
 #define ZPM_FEATURE_COLOR 1u
 #define ZPM_FEATURE_STRENGTH 2u
 #define ZPM_FEATURE_CV 4u
+#define ZPM_FEATURE_METER 8u
+#define ZPM_FEATURE_CHECKED_SET 16u
+/* METER: u16 poll tag (varies across short-lived sessions); reply
+ * slot:u32, jack_screen:u8, meter:u16, cycles:u32. No graph snapshot.
+ * CHECKED_SET: slot,revision,values (3 x u32), expected,value (2 x u16),
+ * then one or two ports. Reply echoes ports, value:u16, new values:u32. */
 #define ZPM_NODE 1
 #define ZPM_JACK 2
 #define ZPM_WIRE 3

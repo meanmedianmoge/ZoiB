@@ -433,6 +433,72 @@ static zoib_result parameter(uint8_t *p, unsigned op, const uint8_t *a, unsigned
     return r;
 }
 
+/* No graph ownership, allocation, stock peak reset or patch fingerprint.
+ * During a load the slot and the audio engine may describe different patches. */
+static zoib_result meter(uint8_t *p, unsigned len, unsigned *size)
+{
+    if (len != 2) {
+        return ZOIB_EINVAL;
+    }
+    if (fw_load_state || fw_sort_index || fw_graph_busy()) {
+        return ZOIB_EBUSY;
+    }
+    zput_le(p, fw_current_slot(), 4);
+    p[4] = fw_screen_turn == fw_jack_turn;
+    zput_le(zput_le(p + 5, fw_dsp_meter, 2), fw_dsp_cycles, 4);
+    *size = 11;
+    return ZOIB_OK;
+}
+
+/* The foreground handler does not yield between observation and param().
+ * Check the entire document once, then use PATCH's compare-and-set without
+ * its redundant revision walk. Return only the verified write and new guard. */
+static zoib_result checked_set(uint8_t *p, const uint8_t *a, unsigned len, unsigned *size)
+{
+    if ((len != 19 && len != 22) || !zget_le(a + 4, 4)) {
+        return ZOIB_EINVAL;
+    }
+    struct zpatch_address address = { .cable = len == 22 };
+    memcpy(&address.first, a + 16, 3);
+    if (address.cable) {
+        memcpy(&address.second, a + 19, 3);
+    }
+    struct zpatch_change change = {
+        .conditional = 1, .expected = zget_le(a + 12, 2), .value = zget_le(a + 14, 2)
+    };
+    struct zpatch_observation before, after;
+    zoib_result r = zpm_imports.graph->observe(&before);
+    if (r != ZOIB_OK) {
+        return r;
+    }
+    if (before.slot != zget_le(a, 4) || before.revision != zget_le(a + 4, 4)) {
+        return ZOIB_EREVISION;
+    }
+    if (before.values != zget_le(a + 8, 4)) {
+        return ZOIB_ECONFLICT;
+    }
+    struct zpatch_param out;
+    r = zpm_imports.graph->param(&address, &change, &out);
+    if (r != ZOIB_OK) {
+        return r;
+    }
+    r = zpm_imports.graph->observe(&after);
+    if (r != ZOIB_OK) {
+        return r;
+    }
+    if (after.slot != before.slot || after.revision != before.revision) {
+        return ZOIB_EREVISION;
+    }
+    memcpy(p, &out.address.first, 3);
+    if (address.cable) {
+        memcpy(p + 3, &out.address.second, 3);
+    }
+    unsigned ports = address.cable ? 6 : 3;
+    zput_le(zput_le(p + ports, out.value, 2), after.values, 4);
+    *size = ports + 6;
+    return ZOIB_OK;
+}
+
 static zoib_result observe(uint8_t *p, const uint8_t *a, unsigned len, unsigned *size)
 {
     if (len && (len != 1 || a[0] != ZPM_OBSERVE_DSP)) {
@@ -648,6 +714,10 @@ static zoib_result command(uint8_t *p, unsigned length, unsigned *size)
         return parameter(p, op, a, len, size);
     case OBSERVE:
         return observe(p, a, len, size);
+    case METER:
+        return meter(p, len, size);
+    case CHECKED_SET:
+        return checked_set(p, a, len, size);
     case REVISION: {
         if (len) {
             return ZOIB_EINVAL;
@@ -664,7 +734,8 @@ static zoib_result command(uint8_t *p, unsigned length, unsigned *size)
         if (len) {
             return ZOIB_EINVAL;
         }
-        zput_le(p, ZPM_FEATURE_COLOR | ZPM_FEATURE_STRENGTH | ZPM_FEATURE_CV, 4);
+        zput_le(p, ZPM_FEATURE_COLOR | ZPM_FEATURE_STRENGTH | ZPM_FEATURE_CV |
+                ZPM_FEATURE_METER | ZPM_FEATURE_CHECKED_SET, 4);
         *size = 4;
         return ZOIB_OK;
     case SAMPLE_CV: {

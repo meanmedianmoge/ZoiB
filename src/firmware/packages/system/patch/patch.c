@@ -375,9 +375,13 @@ static zoib_result capture(word *image)
         return ZOIB_EBUSY;
     }
 
-    zoib_result error = ZOIB_ECAPTURE;
+    zlist_t *all;
+    zoib_result error = patch_connections(&all);
+    if (error != ZOIB_OK) {
+        return error;
+    }
+    error = ZOIB_ECAPTURE;
     zlist_t *mods = fw_sorted(fw_modules(), fw_module_before);
-    zlist_t *all = fw_connections();
 
     fw_sort_index = mods; /* comparator 7c7f0 needs the canonical module order */
     zlist_t *wires = fw_sorted(all, fw_connection_before);
@@ -387,7 +391,6 @@ static zoib_result capture(word *image)
     int complete = fw_list_count(mods) == fw_list_count(fw_modules()) &&
                    fw_list_count(wires) == fw_list_count(all);
 
-    fw_free_nodes(&all);
     if (!complete) {
         goto done;
     }
@@ -1059,8 +1062,11 @@ static zoib_result params(zpatch_visit visit, void *ctx)
         }
     }
 
-    zoib_result r = ZOIB_OK;
-    zlist_t *wires = fw_connections();
+    zlist_t *wires;
+    zoib_result r = patch_connections(&wires);
+    if (r != ZOIB_OK) {
+        return r;
+    }
 
     for (zlist_t *n = wires; n; n = n->next) {
         cable *wire = n->item;
@@ -1078,7 +1084,6 @@ static zoib_result params(zpatch_visit visit, void *ctx)
         }
     }
 
-    fw_free_nodes(&wires);
     return r;
 }
 

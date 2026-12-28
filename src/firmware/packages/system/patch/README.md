@@ -2,6 +2,13 @@
 
 Captures, edits and replaces the active patch.
 
+## Live edit checks
+
+Patch reads the 5.41 cable groups into a fixed list in package RAM.
+This keeps interrupts enabled while gathering cables for a revision or
+value check. Cable order matches the stock list so existing PatchMid v3
+clients keep their edit guards. The list is rebuilt on every check.
+
 ## Patch snapshots and replacement
 
 A download captures the current patch as a native 32 KB ZOIA patch file,

@@ -20,7 +20,11 @@ def version() -> str:
         return f'R{major}-local'
     name = subprocess.check_output(
         ['git', '--no-optional-locks', 'describe', '--tags', '--always', '--dirty',
-         '--match', 'v[0-9]*.[0-9]*.[0-9]*'], cwd=ROOT, text=True).strip()
+         '--match', 'v[0-9]*.[0-9]*.[0-9]*', '--match', '[0-9]*.[0-9]*.[0-9]*'],
+        cwd=ROOT, text=True).strip()
+    # GitHub uses numeric tags. Keep the archive prefix stable for Librarian.
+    if name[0].isdigit() and '.' in name:
+        name = 'v' + name
     tag = re.fullmatch(r'v([1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-\d+-g[0-9a-f]+)?(?:-dirty)?', name)
     if tag:
         if int(tag[1]) != major:

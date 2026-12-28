@@ -243,8 +243,11 @@ static zoib_result scan(const struct zpatch_visitor *v, void *ctx, word *revisio
         return ZOIB_EBUSY;
     }
 
-    zoib_result r = ZOIB_OK;
-    zlist_t *wires = fw_connections();
+    zlist_t *wires;
+    zoib_result r = patch_connections(&wires);
+    if (r != ZOIB_OK) {
+        return r;
+    }
 
     for (zlist_t *n = wires; n; n = n->next) {
         cable *c = n->item;
@@ -275,7 +278,6 @@ static zoib_result scan(const struct zpatch_visitor *v, void *ctx, word *revisio
         }
     }
 
-    fw_free_nodes(&wires);
     if (r == ZOIB_OK) {
         *revision = h ? h : 1;
     }
@@ -375,8 +377,11 @@ static zoib_result compatible(zinst_t *old, zinst_t *preview)
         return ZOIB_OK;
     }
 
-    zlist_t *wires = fw_connections();
-    zoib_result r = ZOIB_OK;
+    zlist_t *wires;
+    zoib_result r = patch_connections(&wires);
+    if (r != ZOIB_OK) {
+        return r;
+    }
 
     for (a = old->jacks, b = preview->jacks; a && !r; a = a->next, b = b->next) {
         if (!a->item || b->item) {
@@ -393,7 +398,6 @@ static zoib_result compatible(zinst_t *old, zinst_t *preview)
         }
     }
 
-    fw_free_nodes(&wires);
     return r;
 }
 
