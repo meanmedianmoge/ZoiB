@@ -10,7 +10,9 @@ WIN_CROSS ?= x86_64-w64-mingw32-
 WIN_ZLIB := host/zoib/windows/libz.a
 WIN_CC := $(WIN_CROSS)gcc
 WIN_BUILD := .obj/host/windows
-WIN_FLAGS := -O2 -Wall -Wextra -Werror -std=c11 -Ishared -Ihost/libzoib/include -Ihost/libzoib \
+# Use MinGW's C99 printf wrappers for size_t (%zu), including on MSVCRT builds.
+WIN_FLAGS := -O2 -Wall -Wextra -Werror -std=c11 -D__USE_MINGW_ANSI_STDIO=1 \
+             -Ishared -Ihost/libzoib/include -Ihost/libzoib \
              $(CLI_INCLUDES) -Ihost/zoib/windows
 WIN_LINK := -static -s -Wl,--no-insert-timestamp -lwinmm
 
