@@ -13,9 +13,20 @@ jobs:
       - name: Install host development headers
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libjack-jackd2-dev zlib1g-dev pkg-config gcc-mingw-w64-x86-64-win32
+          sudo apt-get install -y --no-install-recommends libjack-jackd2-dev zlib1g-dev pkg-config
       - name: Run C and CLI tests
         run: make -j"$(nproc)" -C src test test/cli
+
+  # Match the Debian 12 MinGW-w64 toolchain used for the release executable.
+  cross:
+    runs-on: ubuntu-latest
+    container: debian:bookworm
+    steps:
+      - name: Install the release toolchain
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git make gcc libc6-dev python3 gcc-mingw-w64-x86-64-win32
+      - uses: actions/checkout@v5
       - name: Cross-compile the Windows CLI and mock driver tests
         run: |
           make -j"$(nproc)" -C src windows .obj/host/windows/winmm-test.exe
@@ -29,7 +40,7 @@ jobs:
           retention-days: 1
 
   windows:
-    needs: host
+    needs: cross
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
