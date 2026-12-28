@@ -4,6 +4,12 @@ Captures, edits and replaces the active patch.
 
 ## Live edit checks
 
+You can edit the active patch over MIDI while browsing the patch or page
+list or inspecting a jack. Inserting a module or adding a connection keeps
+the selected jack on screen. Other edits may return you to the grid.
+Finish or cancel the pedal's module option editor before changing modules
+or connections. Return to the patch grid for whole-patch transfers.
+
 Patch reads the 5.41 cable groups into a fixed list in package RAM.
 This keeps interrupts enabled while gathering cables for a revision or
 value check. Cable order matches the stock list so existing PatchMid v3

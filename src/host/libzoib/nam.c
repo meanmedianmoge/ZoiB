@@ -1,6 +1,7 @@
 /* Offline A2-Lite compiler. The probes set internal binary points, never
  * input/output gain. Keep the synthetic verification tail out of calibration. */
 #include "nam.h"
+#include "asset.h"
 #include "znam_engine.h"
 #include <math.h>
 #include <stdlib.h>
@@ -9,7 +10,7 @@
 #if __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
 #error ZNA requires little-endian serialization
 #endif
-ZOIB_ASSERT(sizeof(struct nam_file) == sizeof(((struct nam_output *)0)->bytes), zna_layout);
+ZOIB_ASSERT(sizeof(struct nam_file) == NAM_FILE_SIZE, zna_layout);
 enum { SEG = 12000, CAL = 256 + 9*SEG + 6400, TEST = 16384, N = CAL + TEST };
 typedef double vec[3];
 struct signals { double x[N]; vec h[N], a[N], skip[N]; };
@@ -24,7 +25,7 @@ static double uniform(__uint128_t *state, __uint128_t increment)
     unsigned rot = *state >> 122;
     return (double)(((x >> rot) | (x << ((0u-rot)&63))) >> 11) * 0x1p-53;
 }
-static void probe(double *x)
+static void probe(double *x, double peak)
 {
     const double tau = 6.2831853071795864769;
     __uint128_t a = U128(0x9d0aecc4e7b18891, 0x9ae2415a6b292038);
@@ -41,11 +42,14 @@ static void probe(double *x)
         v[7*SEG] = .2*sin(tau*220*t);
         v[8*SEG] = .5*sin(tau*147*t);
     }
+    /* Fit the internal fixed-point ranges to the expected input peak.
+     * Leave the weights, dry input scale and output gain alone. */
+    for (int i = 0; i < CAL; ++i) x[i] *= peak;
     /* A different, decaying chord at two levels after >6331 silent frames. */
     for (int i = 0; i < TEST; ++i) {
         double t = (i % (TEST/2))/48000.0;
         double chord = sin(tau*110*t) + .7*sin(tau*164.81*t) + .4*sin(tau*277.18*t);
-        x[CAL+i] = nearbyint(chord * exp(-12*t) * (i < TEST/2 ? .18 : .018) * 0x1p31) * 0x1p-31;
+        x[CAL+i] = nearbyint(peak * chord * exp(-12*t) * (i < TEST/2 ? .18 : .018) * 0x1p31) * 0x1p-31;
     }
 }
 static int quantize(int16_t *dst, const double *src, int n, int min_q)
@@ -72,7 +76,8 @@ static double dot3(const double *x, const double *y) { return x[0]*y[0] + x[1]*y
 
 /* h and a are deviations from the settled zero-input trajectory h0 and a0.
  * Accumulate the three skip channels before updating the residual in place. */
-static const char *compile(const double *w, struct signals *s, struct model *m, struct nam_file *f)
+static const char *compile(const double *w, struct signals *s, struct model *m, struct nam_file *f,
+                           int margin)
 {
     vec scale, h0 = {0}, skip0 = {0};
     for (int c = 0; c < 3; ++c) {
@@ -119,8 +124,8 @@ static const char *compile(const double *w, struct signals *s, struct model *m, 
                 s->h[n][c] = h;
                 if (n < CAL && fabs(h) > next[c]) next[c] = fabs(h);
             }
-            next[c] /= 28000;
-            int sh = exponent(fmax(peak[c], floor_peak), 28000, 0, 15);
+            next[c] /= 28000-margin;
+            int sh = exponent(fmax(peak[c], floor_peak), 28000-margin, 0, 15);
             if (sh > 15) return "activation exceeds fixed-point range";
             unit[c] = ldexp(1, sh-17);
             f->rows[i][c].skip_shift = sh;
@@ -150,7 +155,7 @@ static const char *compile(const double *w, struct signals *s, struct model *m, 
     for (int c = 0; c < 3; ++c) {
         double peak = .001, sum = 0;
         for (int n = 0; n < CAL; ++n) if (fabs(s->skip[n][c]) > peak) peak = fabs(s->skip[n][c]);
-        int sh = exponent(peak, 27000, 1, 24);
+        int sh = exponent(peak, 27000-margin, 1, 24);
         if (sh > 24) return "head exceeds fixed-point range";
         f->head_shift[c] = sh;
         for (int t = 0; t < 16; ++t) {
@@ -177,7 +182,7 @@ static const char *compile(const double *w, struct signals *s, struct model *m, 
     return NULL;
 }
 
-static void verify(const struct signals *s, const struct model *m, struct nam_output *out)
+static void verify(const struct signals *s, const struct model *m, struct nam_info *out)
 {
     struct work work = {0};
     struct history history = {0};
@@ -197,32 +202,76 @@ static void verify(const struct signals *s, const struct model *m, struct nam_ou
     out->clips = clips;
 }
 
-const char *nam_filename(const char *name)
-{
-    const char *p = name;
-    while ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') ||
-           *p == '-' || *p == '_') ++p;
-    if (p == name || p-name > 8 || strlen(p) != 4 || p[0] != '.' || (p[1] | 32) != 'z' ||
-        (p[2] | 32) != 'n' || (p[3] | 32) != 'a') return "expected a short filename such as MODEL.ZNA";
-    return NULL;
-}
-
-const char *nam_compile(const uint8_t *input, size_t size, struct nam_output *out)
+static zoib_result run(const struct zoib_blob *nam, double peak_db, struct nam_file *file,
+                       struct nam_info *info)
 {
     struct model model;
-    struct nam_file file = { .magic = 0x31414e5a };
     double weights[NAM_PARAMS];
-    if (nam_schedule(&model) != ZOIB_OK) return "invalid layer schedule";
-    const char *error = nam_decode(input, size, &model, weights);
-    if (error) return error;
-    struct signals *s = calloc(1, sizeof *s);
-    if (!s) return "out of memory";
-    probe(s->x);
-    error = compile(weights, s, &model, &file);
-    if (!error) {
-        verify(s, &model, out);
-        memcpy(out->bytes, &file, sizeof file);
+    zoib_result rc = nam_schedule(&model);
+    if (rc != ZOIB_OK) {
+        info->detail = "invalid layer schedule";
+        return rc;
     }
+    rc = nam_decode(nam->bytes, nam->size, &model, weights, &info->detail);
+    if (rc != ZOIB_OK) return rc;
+    struct signals *s = calloc(1, sizeof *s);
+    if (!s) {
+        info->detail = "out of memory";
+        return ZOIB_ENOMEM;
+    }
+    probe(s->x, pow(10, peak_db/20));
+    /* Filtered transients can exceed the probe's internal peaks. Reserve
+     * another 4000 counts (about 1.3 dB) once the input range halves.
+     * Ramp in the margin to retain the original full-scale calibration. */
+    int margin = (int)nearbyint(4000*fmin(1, -peak_db/6));
+    info->detail = compile(weights, s, &model, file, margin);
+    if (!info->detail) verify(s, &model, info);
     free(s);
-    return error;
+    return info->detail ? ZOIB_ELIMIT : ZOIB_OK;
 }
+
+zoib_result nam_compile(const struct zoib_blob *nam, double peak_db, void *out, size_t capacity,
+                        size_t *size, struct nam_info *info)
+{
+    struct nam_info result = {0};
+    struct nam_file file = { .magic = 0x31414e5a };
+    zoib_result rc = ZOIB_ELIMIT;
+    *size = 0;
+    if (!(peak_db >= -18 && peak_db <= 0)) rc = ZOIB_EINVAL;
+    else if (nam->size <= NAM_INPUT_LIMIT && capacity >= sizeof file)
+        rc = run(nam, peak_db, &file, &result);
+    if (rc == ZOIB_OK) {
+        memcpy(out, &file, sizeof file);
+        *size = sizeof file;
+    }
+    if (info) *info = result;
+    return rc;
+}
+
+static zoib_result plug(const struct zoib_blob *src, const double *values, void *out, size_t *size,
+                        struct asset_log *log)
+{
+    double peak_db = values[0];
+    struct nam_info info;
+    zoib_result rc = nam_compile(src, peak_db, out, NAM_FILE_SIZE, size, &info);
+    if (rc == ZOIB_OK) {
+        asset_line(log, ASSET_SUMMARY, "A2-Lite 48 kHz, probe SNR %.1f dB, %u internal clips",
+                   info.snr, info.clips);
+        if (peak_db < 0)
+            asset_line(log, ASSET_WARNING,
+                       "Calibrated for %g dBFS peaks. Louder inputs may clip internally.", peak_db);
+    } else if (info.detail)
+        asset_line(log, ASSET_ERROR, "%s", info.detail);
+    return rc;
+}
+
+static const struct zoib_asset_option options[] = {
+    { .name = "peak-db", .unit = "dBFS", .lo = -18, .hi = 0, .fallback = 0,
+      .help = "Expected input peak. Lower values trade headroom for quiet-signal precision." },
+    { .name = NULL }
+};
+const struct asset_compiler nam_compiler = {
+    .kind = { .name = "nam", .extension = "ZNA", .input_limit = NAM_INPUT_LIMIT, .options = options },
+    .output_limit = NAM_FILE_SIZE,
+    .compile = plug,
+};

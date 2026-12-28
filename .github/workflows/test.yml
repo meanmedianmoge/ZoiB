@@ -1,0 +1,41 @@
+name: test
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install host development headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libjack-jackd2-dev zlib1g-dev pkg-config gcc-mingw-w64-x86-64-win32
+      - name: Run C and CLI tests
+        run: make -j"$(nproc)" -C src test test/cli
+      - name: Cross-compile the Windows CLI and mock driver tests
+        run: |
+          make -j"$(nproc)" -C src windows .obj/host/windows/winmm-test.exe
+          cp src/.obj/host/windows/winmm-test.exe out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-tests
+          path: |
+            out/zoib.exe
+            out/winmm-test.exe
+          retention-days: 1
+
+  windows:
+    needs: host
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-tests
+          path: out
+      - name: Run Windows CLI and WinMM tests
+        run: python test/windows.py out/zoib.exe out/winmm-test.exe

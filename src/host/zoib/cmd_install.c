@@ -43,10 +43,7 @@ static zoib_result run(struct device *d, const struct invocation *cmd)
 const struct command cmd_install = {
     .name = "install", .connected = run,
     .operands = (const struct operand[]){ { "<file>", .repeat = INT_MAX }, {0} },
-    .summary = "install a .zpk file into RAM",
-    .notes = "ZPKs are the apps of the ZoiB system; these can be put on your ZoiA \n"
-	     "either by placing them on SD card in the \\zoib directory, or by using\n"
-	     "the `zoib install` command. Note that installing this way only copies\n"
-	     "the files on your device until the next reboot. For a permanent install\n"
-	     "copy the files on SD instead.",
+    .summary = "install one or more .zpk packages in RAM",
+    .notes = "Install dependencies first. A RAM install lasts until reboot. To load\n"
+             "packages at startup, copy matching files to /ZOIB/ on the SD card.",
 };

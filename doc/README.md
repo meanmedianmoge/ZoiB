@@ -90,19 +90,47 @@ copy the ZoiB files on your SD card so the firmware can find them.
   instantiate somewhere else on the grid and move your module later if you want
   it on the top row.
 
-## The ZoiB tool
+## The ZoiB CLI and SDK
 
-This is somewhat more advanced stuff: the extra firmware bits for the pedal come in
-their own package format; the basic packages for new modules are on the sdcard
-in the default release, but a few more are available; you can copy those to SD to get
-some more functionality from your box.
+Use the [zoib command reference](zoib.md) to choose a MIDI port, check
+which packages are running and control the panel. Start with `zoib midi list`
+and `zoib status`. See the [package guide](packages/README.md) for the
+files and dependencies each feature needs.
 
-Things you can do with these packages:
+- **Edit the active patch.** Run `zoib patch` to change modules, knobs
+  and connections over MIDI. You can keep browsing the patch or page
+  list or inspecting a jack. Finish or cancel the module option editor
+  before changing modules or connections.
+- **Back up or replace a patch.** Return to the grid. Use
+  `zoib patch get before.bin` to capture unsaved changes. This overwrites
+  the local file. `zoib patch put before.bin` replaces the live patch,
+  discarding any changes made since the backup. Check the result before
+  using Save on the pedal.
+- **Transfer files.** The `zoib sd` commands work with short filenames
+  in `/ZOIB/` on a mounted FAT32 card. Leave the card in place until the
+  transfer completes.
+- **Prepare audio assets offline.** Use `zoib ir compile room.wav ROOM.ZIR`
+  for IR Room or `zoib nam compile amp.nam AMP.ZNA` for a 48 kHz A2-Lite
+  capture. Copy the resulting files to `/ZOIB/` on the card.
 
-- loading and saving of the current patch over MIDI
-- live editing of the foreground patch: insert, delete modules, change params,
-  connect, etc
-- (limited) SD card read/write over MIDI
+ZOIA Librarian's **Live Editor** uses the same patch transfer service.
+For your own application, see `sdk/include/zoib.h` in the release or
+`src/host/libzoib/include/zoib.h` in the source tree. The header documents
+the MIDI and timing callbacks, patch operations, display polling and
+offline asset compilers in `libzoib`.
 
-ZOIA Librarian's **Live Editor** tab uses the same patch transfer service to
-open the active patch in its editor or send an editor patch back to the pedal.
+### Windows MIDI setup
+
+Open PowerShell in the extracted release folder. List the MIDI ports, then
+use the input ID that receives from the pedal and the output ID that sends
+to it. Replace `2,10` with your IDs.
+
+```powershell
+.\zoib.exe midi list
+.\zoib.exe --dev winmm:2,10 status
+```
+
+Set `$env:ZOIB_DEV = 'winmm:2,10'` to reuse the pair in this shell.
+Run `.\zoib.exe manual` for the Windows commands. Patch editing and
+offline NAM and IR compilation work on Windows. The local `zoib live`
+DSP runner and JACK audio capture require Linux.

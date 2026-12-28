@@ -168,7 +168,11 @@ static zoib_result bypass(struct device *d, const struct invocation *cmd)
 static const struct operand one_key[] = { { "<key>", .parse = key }, {0} };
 static const struct command children[] = {
     { .name = "display", .connected = display, .options = display_options,
-      .todo = "TODO: display requirements, output and player example" },
+      .summary = "show the pedal's OLED on the host",
+      .notes = "Requires MONITOR and PANEL. Run zoib panel display in a UTF-8 terminal\n"
+               "for a single Braille snapshot. The y4m format writes a 128x64 grayscale\n"
+               "video stream to stdout. Pipe it to a player such as ffplay.",
+      .example = "zoib panel display -f y4m | ffplay -f yuv4mpegpipe -i -" },
     { .name = "state", .connected = state, .summary = "LEDs and handlers (requires panel.zpk)" },
     { .name = "press", .connected = press, .summary = "chord press, reverse-order release", .notes = key_notes,
       .operands = (const struct operand[]){ { "<key>", .repeat = MAX_KEYS, .parse = key }, {0} } },

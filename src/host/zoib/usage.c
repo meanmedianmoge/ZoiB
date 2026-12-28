@@ -162,7 +162,7 @@ static void reference(const struct path *path, enum layout layout)
             markdown(stdout, c->notes);
             putchar('\n');
         }
-        if (c->todo) printf("\n<!-- %s -->\n", c->todo);
+        if (c->example) printf("\n    %s\n", c->example);
     }
     const struct command *sub;
     for (size_t i = 0; (sub = child_at(c, i)); ++i)

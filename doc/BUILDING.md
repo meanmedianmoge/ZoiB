@@ -1,9 +1,9 @@
 
 # Quickstart
 
-Building is linux-only for now. The host tool should be trivially portable to
-other operating systems as it has no other dependencies than zlib and a midi
-interface binding.
+Build on Linux with GCC, GNU Make and Python 3. The default build includes
+the pedal and the Linux CLI and SDK. Install zlib and JACK development
+headers and pkg-config for the Linux CLI.
 
 - Find yourself a blackfin GNU toolchain and make sure it's in your `$PATH`.
   Tested with GCC 14.2.0 and binutils 2.42.
@@ -16,6 +16,44 @@ interface binding.
 
 Build results go to `out/`, `out/sdcard` is what needs to go on your ZOIA SD card.
 
+
+## Windows x64 CLI and releases
+
+Run `make -C src windows` on Linux with the MinGW-w64 x64 compiler and
+binutils installed. On Debian, install `gcc-mingw-w64-x86-64-win32`.
+The build generates the module catalogue natively and links the bundled
+static zlib into `out/zoib.exe`. It needs no pedal, stock image or Blackfin
+toolchain. See [Windows MIDI setup](README.md#windows-midi-setup).
+
+Run `make -C src release` with both CLI toolchains and the pedal inputs
+above. The ZIP in `release/` includes `zoib` for the Linux build host,
+`zoib.exe` for Windows x64, the SDK sources, documentation and pedal files.
+
+## Automated tests
+
+Run the C tests on Linux with GCC, GNU Make and the zlib development headers.
+They run offline without the stock firmware image, Blackfin tools or a pedal.
+
+```sh
+make -C src -j4 test
+make -C src test/submenu verbose=1
+```
+
+Use `test/NAME` for one C runner. The default run saves each runner's output
+in `src/.obj/host/test/NAME/NAME.log` and prints it on failure. The submenu
+tests run PATCH with simulated stock screen callbacks and graph maintenance.
+Verify the actual panel and encoder separately on hardware.
+
+GitHub Actions also runs the CLI tests on pushes and pull requests. To run
+both suites locally, install Python 3, pkg-config and JACK development
+headers, then run `make -C src -j4 test test/cli`. The CLI tests use a
+temporary file for MIDI and require no running JACK server.
+
+Run `make -C src test-windows` with 64-bit Wine to test the Windows CLI
+and mock WinMM driver offline. The tests cover port arguments, timed
+input, MIDI callbacks, error recovery, binary output and both compilers.
+CI runs the same executables on a Windows runner. A real MIDI connection
+still needs a pedal for verification.
 
 # Source tree layout
 

@@ -7,9 +7,14 @@ static const struct {
     const char *name, *summary, *text;
 } topics[] = {
     { "session", "MIDI setup, packages, backups and saving",
+#ifdef ZOIB_JACK
       "From out/, run ./zoib midi list. The first raw MIDI port is the default.\n"
       "For JACK, run ./zoib midi list jack. Choose the source FROM the pedal,\n"
       "then the destination TO it.\n"
+#else
+      "Run zoib midi list (" MIDI_DEFAULT "). For port pairs, choose\n"
+      "the source FROM the pedal, then the destination TO it.\n"
+#endif
       "DEVICE: " MIDI_FORMAT ".\n"
       "Set ZOIB_DEV or put --dev DEVICE before each command. Run zoib status.\n"
       "Use matching ZoiB packages: MONITOR for installation, ZBASE, PATCH\n"
@@ -18,7 +23,9 @@ static const struct {
       "  ./zoib install extras/patch.zpk extras/patchmid.zpk\n"
       "For startup instead, put both matching packages in /zoib on SD and reboot.\n"
       "Install required custom modules before loading patches that use them.\n\n"
-      "Return to the patch grid for edits and transfers. Reads need a stable patch.\n"
+      "Live edits work in the patch and page lists and while inspecting a jack.\n"
+      "Finish or cancel the module option editor before structural changes.\n"
+      "Return to the patch grid for get and put. Reads need a stable patch.\n"
       "  zoib patch get before.bin   back up live state, including unsaved edits\n"
       "  zoib patch                  keep this one process until quit or EOF\n"
       "  zoib patch put before.bin   replace live state, not the stored slot\n"
@@ -51,9 +58,11 @@ static const struct {
       "with begin help, begin types, begin flow REV or begin grid PAGE REV. Outside\n"
       "groups expect value (read), cv, dsp, busy, error and sync lines.\n"
       "Use show for a fresh snapshot after lost output. See help errors for recovery." },
+#ifdef ZOIB_JACK
     { "live", "local DSP runner (separate from patch editing)",
       "live is not a patch command. Run zoib help live for the local DSP runner.\n"
       "For the pedal use zoib patch; for local JACK capture see help audio." },
+#endif
     { "addressing", "type codes, IDs, options, placement and jacks",
       "TYPE is a complete name or decimal type code. For ZoiB use 256 + FID,\n"
       "not the FID (Transport = 259). Check types before inserting. Names ignore\n"
@@ -85,7 +94,7 @@ static const struct {
     { "errors", "conflicts, busy state and interrupted sessions",
       "error LINE MESSAGE refers to the 1-based input line. The session continues.\n"
       "A busy event invalidates your view until the next complete snapshot. Wait\n"
-      "for loading to finish; return to the grid for writes. Do not fight the player.\n"
+      "for loading to finish. Let the player finish any module option edits.\n"
       "Conflict (32): read again. Revision changed (33): show, check slot and IDs,\n"
       "then replan. No space (34): inspect grid and footprint. Connected (35):\n"
       "inspect flow before removing wires. A restored graph (29) has reset DSP.\n"
@@ -93,8 +102,8 @@ static const struct {
       "Unexpected EOF, timeout or missing sync: the last edit may have applied.\n"
       "Never replay a batch. Close the old process, check MIDI and zoib status,\n"
       "verify matching packages, reopen and inspect. Diagnostics go to stderr.\n"
-      "Exit: 0 normal (may include line errors), 1 I/O or other, 2 usage or local\n"
-      "file, 3 timeout, 4 refusal, 5 integrity.\n"
+      "Exit codes are 0 normal (may include line errors), 1 I/O or other,\n"
+      "2 invalid arguments or size, 3 timeout, 4 refusal, 5 integrity.\n"
       "Use dsp peak when present. At 80% reduce load; at 90% do not add modules\n"
       "without approval. Unavailable or stale telemetry is not zero." },
     { "examples", "inspect, preview, insert and wire a quiet signal path",
@@ -163,11 +172,13 @@ static const struct patch_verb verbs[] = {
     { "disconnect", " SOURCE TARGET [--if-revision N]",
       "Remove a directed cable, e.g. disconnect @7:0 @9:0. Check flow for the\n"
       "source and target. Setting zero gain does not disconnect. Clears Undo." },
+#ifdef ZOIB_JACK
     { "audio", " start | audio status | audio save MS PATH | audio stop",
       "Local capture is off by default. Only with consent, start on an existing\n"
       "JACK server. Route one source manually to the input shown by audio status.\n"
       "audio save 2500 take.wav writes the last 2.5 seconds as a new mono PCM16\n"
       "WAV (1..10000 ms). Route changes and xruns reset history. quit closes it." },
+#endif
     { "sync", " NUMBER",
       "Poll and echo a decimal uint32 marker after preceding commands. Wait for\n"
       "the exact line (e.g. sync 42) AND check errors before dependent edits.\n"

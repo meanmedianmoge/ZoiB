@@ -33,7 +33,7 @@ enum audience { REGULAR, DEVELOPER, HIDDEN };
 enum service { SESSION, SD_CARD, LIVE_PATCH };
 struct command {
     const char *name, *summary, *brief;
-    const char *notes, *detail, *todo;
+    const char *notes, *detail, *example;
     enum audience audience;
     const struct option *options;
     const struct operand *operands;

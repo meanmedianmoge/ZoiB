@@ -1,6 +1,5 @@
 /* IR Room: wet-only convolution. One mono send, two returns, no dry path. */
-#include "room.h"
-#include "engine.h"
+#include "buffers.h"
 
 enum { SEND, LEFT, RIGHT, STATUS, PEAK };
 
@@ -15,7 +14,8 @@ static zoib_result build_ir(struct room *room, const struct room_ir *ir, int *do
         room->clear += n;
         *done = 0;
     } else {
-        room->dsp->fast = room->fast;
+        room->dsp->tile = room->tile;
+        room->dsp->twiddles = room->twiddles;
         *done = prepare(room->dsp, ir);
     }
     return ZOIB_OK;
@@ -33,14 +33,7 @@ static void room_init(zinst_t *inst, const uint8_t *opts)
         room->status = -(int)result;
         return;
     }
-    room->fast = fw_alloc(ZALLOC_FAST, sizeof *room->fast);
-    /* The stock allocator falls back to SDRAM. A slow tile misses deadlines. */
-    uintptr_t base = (uintptr_t)room->fast;
-    if (base >= 0xff800000u && base <= 0xff804000u - sizeof *room->fast)
-        room->dsp = fw_alloc(ZALLOC_SDRAM, sizeof *room->dsp);
-    if (!room->dsp) {
-        if (room->fast) fw_free(room->fast);
-        room->fast = 0;
+    if (!room_alloc_buffers(room)) {
         asset_detach(inst);
         room->status = -ZOIB_ENOMEM;
     }
@@ -51,8 +44,7 @@ static void room_free(zinst_t *inst)
     struct room *room = inst->state;
     if (!room) return;
     asset_detach(inst);
-    if (room->fast) fw_free(room->fast);
-    if (room->dsp) fw_free(room->dsp);
+    room_free_buffers(room);
 }
 
 static unsigned cycles(void)
@@ -89,7 +81,7 @@ static const struct zmod_spec conv = {
     .help = "Mono to stereo wet. Select an IR in /ZOIB",
     .options = ZMOD_OPTIONS({
         .name = "file",
-        .help = "Select /ZOIB/*.WAV. Mono/stereo integer PCM, max 4 sec. Short names only.",
+        .help = "Select /ZOIB/*.ZIR. Make it with zoib ir compile. Short names only.",
         .values = ZMOD_VALUES("browse"),
     }),
     .jacks = ZMOD_JACKS(

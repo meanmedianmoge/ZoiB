@@ -3,7 +3,7 @@
  * cc -std=c11 -Isrc/shared -Isrc/firmware/include -Isrc/firmware/native \
  *    -Isrc/host/libzoib -Isrc/host/libzoib/include test/patchmid.c \
  *    src/host/libzoib/{,patch/}*.c src/shared/wire/zlink.c \
- *    src/shared/zpk/zpk.c -lz -o /tmp/patchmid-test && /tmp/patchmid-test
+ *    src/shared/zpk/zpk.c -lz -lm -o /tmp/patchmid-test && /tmp/patchmid-test
  */
 #define ZOIB_HOST
 #include "zoib.h"

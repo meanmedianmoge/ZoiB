@@ -51,6 +51,7 @@ void describe(FILE *f, const struct path *path)
     globals(f);
     if (c->notes) fprintf(f, "\n%s\n", c->notes);
     if (c->detail) fprintf(f, "\n%s\n", c->detail);
+    if (c->example) fprintf(f, "\n    %s\n", c->example);
 }
 
 static int run(const struct invocation *cmd)

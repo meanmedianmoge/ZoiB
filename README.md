@@ -4,15 +4,22 @@ ZoiB is an unofficial firmware extension for the ZOIA, allowing full control ove
 
 Using this alt firmware in combination with the ZOIA Librarian (https://github.com/meanmedianmoge/zoia_lib) is recommended, as the app allows for quick installation and management of the extra modules & settings as well as communication of MIDI to perform Live Editing of patches on the hardware while connected.
 
-## Live editing in v2.5.1
+## Updating to ZoiB 2.5.1
 
-Quick refresh reads the slot and DSP counters without scanning the patch.
-Knob and cable gain edits take one MIDI round trip. Patch keeps audio
-interrupts enabled while gathering cables for edit checks.
+Live editing now works in the patch and page lists and while inspecting
+a jack. Return to the grid for patch transfers. Quick refresh reads the
+slot and DSP counters directly, and knob and cable gain changes take one
+MIDI round trip.
 
-Already running ZoiB 2.5.0? Save your edits, power off and back up the card.
-Copy `extras/patch.zpk` and `extras/patchmid.zpk` into `/ZOIB/` on the SD
-card and reboot. The firmware image and bootloader are unchanged.
+If you already run 2.5.0 or the first 2.5.1 build, save your edits, power
+off and back up the card. Replace `/ZOIB/patch.zpk` with the copy from
+`extras/`. From 2.5.0, also replace `patchmid.zpk`. Keep the firmware and
+bootloader. Reboot after updating the packages.
+
+If you use [IR Room](doc/packages/conv.md), compile each WAV on your computer
+before replacing `conv.zpk`. Run `zoib ir compile hall.wav HALL.ZIR` and
+copy the result to `/ZOIB/`. Keep the original filename stem so saved patches
+find the new response. The release includes the [Linux and Windows CLI](doc/README.md#the-zoib-cli-and-sdk).
 
 ## Current additions
 Modules
@@ -21,6 +28,7 @@ Modules
 - Sync LFO & Transport MIDI
 - NAM A2 Lite, an amp and (drive) pedal modeler
 - IR Convolution, an IR loader/convolutional reverb
+- [I/Q](doc/packages/iq.md), an experimental mono phase splitter for frequency shifting and waveshaping
 
 Settings
 - Resume Patch, a setting to load the previously-used patch before power cycle (this overrides the fixed numbered patch load in the stock settings)

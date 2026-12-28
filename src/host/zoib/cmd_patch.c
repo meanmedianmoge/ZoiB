@@ -39,19 +39,30 @@ static zoib_result put(struct device *d, const struct invocation *cmd)
     return rc;
 }
 
+static const char transfer[] =
+    "Return to the patch grid and leave the controls alone during transfer.\n"
+    "Use Save on the pedal to keep changes.";
+
 static const struct operand file[] = { { .name = "<file>" }, {0} };
 static const struct command children[] = {
     { .name = "get", .connected = get, .operands = file,
-      .summary = "live patch to local 32768-byte file; overwrites target" },
+      .summary = "write the live patch to a 32768-byte file, overwriting the target",
+      .detail = transfer },
     { .name = "put", .connected = put, .operands = file,
-      .summary = "trusted 32768-byte file to live patch; unsaved edits discarded, not saved" },
+      .summary = "replace the live patch from a trusted 32768-byte file, discarding unsaved edits",
+      .detail = transfer },
     {0}
 };
 
 const struct command cmd_patch = {
     .name = "patch", .connected = edit, .service = LIVE_PATCH, .topic = topic,
-    .summary = "stdin: commands; stdout: patch events",
-    .notes = "Offline: zoib help patch commands",
+    .summary = "read commands from stdin and write patch events to stdout",
+    .notes = "Requires MONITOR, ZBASE, PATCH and PATCHMID. Live edits work in the\n"
+             "patch and page lists and while inspecting a jack. Finish or cancel\n"
+             "the module option editor before changing modules or connections.\n"
+             "Return to the patch grid for get and put. Neither command saves a slot.\n"
+             "Use Save on the pedal to keep changes. For offline help, run\n"
+             "zoib help patch commands.",
     .brief = "live editing and transfer; see zoib help patch for the editor and modules",
     .children = children,
 };

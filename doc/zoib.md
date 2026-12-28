@@ -1,9 +1,12 @@
 zoib(1) -- Control a ZoiB pedal over MIDI
 ========================================
 
-Use `zoib` to check device status, install packages, control the front panel,
-and edit or transfer the active patch. See the [ZoiB quickstart](README.md) for
-firmware and SD card setup.
+See the [ZoiB quickstart](README.md) for firmware setup and the
+[package guide](packages/README.md) for installation requirements.
+
+This reference shows the Linux commands. For Windows x64, see
+[Windows MIDI setup](README.md#windows-midi-setup) and run
+`.\zoib.exe manual` for the WinMM version.
 
 <!-- BEGIN zoib manual -->
 
@@ -13,6 +16,25 @@ firmware and SD card setup.
     zoib help [options] [<command> [<subcommand>]]
 
 * `-a, --all`: show complete help for all commands
+
+Replace `<name>` with a value. Brackets mark optional arguments,
+a vertical bar separates alternatives and `...` allows repetition.
+Omit the brackets and angle brackets when typing a command. Pass
+option values as `--name value` or `--name=value`. Use `--` before
+a filename that starts with a dash.
+
+## GETTING STARTED
+
+Use `zoib` to inspect a pedal, control its panel and edit the active patch.
+For MIDI requests, boot ZoiB with MONITOR active. Run `zoib midi list`,
+choose the pedal's port and check the active packages with `zoib status`.
+Substitute your device path in this example.
+
+    zoib --dev /dev/snd/midiC1D0 status
+
+Set `ZOIB_DEV` to reuse that port. With no selection the CLI uses the first
+raw MIDI port. Use `zoib help` or `zoib help patch commands` offline.
+NAM and IR compilation also work without a pedal.
 
 ## GLOBAL OPTIONS
 
@@ -29,17 +51,17 @@ firmware and SD card setup.
 
 * `zoib status [options]`: firmware, counters and active packages
 
-* `zoib reset [options]`
+* `zoib reset [options]`: reboot the pedal
 
-<!-- TODO: reset effects and risks -->
+Save the patch and wait for SD activity to finish first. Reboot interrupts
+audio and discards unsaved edits and RAM-only package installs.
+The CLI sends reset once and checks for restart for about 30 seconds.
+After a timeout, check the pedal with zoib status before trying again.
 
-* `zoib install [options] <file>...`: install a .zpk file into RAM
+* `zoib install [options] <file>...`: install one or more .zpk packages in RAM
 
-ZPKs are the apps of the ZoiB system; these can be put on your ZoiA
-either by placing them on SD card in the \\zoib directory, or by using
-the \`zoib install\` command. Note that installing this way only copies
-the files on your device until the next reboot. For a permanent install
-copy the files on SD instead.
+Install dependencies first. A RAM install lasts until reboot. To load
+packages at startup, copy matching files to /ZOIB/ on the SD card.
 
 ### zoib midi
 
@@ -54,26 +76,33 @@ JACK device order: pedal output, pedal input
 
 SD files in /zoib
 
-8.3 filenames; reply timeout \<= 0.5 s
+Requires MONITOR, ZBASE and SDMIDI. Use 8.3 filenames in /ZOIB/ and a
+reply timeout of at most 0.5 s. Transfers are limited to 16 MiB.
+After an idle card change, check that the pedal has mounted the card.
+Keep it inserted and stay out of the SD menu during transfers.
 
 * `zoib sd ls [options]`: filenames and sizes
 
 * `zoib sd stat [options] <name>`: file size
 
-* `zoib sd get [options] <name> <file>`: SD file to local file
+* `zoib sd get [options] <name> <file>`: copy an SD file to a new local file
 
-* `zoib sd put [options] <file> [<name>]`: local file to SD file
+* `zoib sd put [options] <file> [<name>]`: create or overwrite an SD file (default name from local file)
 
 ### zoib panel
 
 front panel
 
-* `zoib panel display [options]`
+* `zoib panel display [options]`: show the pedal's OLED on the host
 
   * `-f, --format braille`: snapshot (default)
   * `-f, --format y4m`: stream, 10 fps
 
-<!-- TODO: display requirements, output and player example -->
+Requires MONITOR and PANEL. Run zoib panel display in a UTF-8 terminal
+for a single Braille snapshot. The y4m format writes a 128x64 grayscale
+video stream to stdout. Pipe it to a player such as ffplay.
+
+    zoib panel display -f y4m | ffplay -f yuv4mpegpipe -i -
 
 * `zoib panel state [options]`: LEDs and handlers (requires panel.zpk)
 
@@ -94,22 +123,40 @@ gestures: unacknowledged MIDI CC; shift precedes other keys
 
 ### zoib patch
 
-* `zoib patch [options]`: stdin: commands; stdout: patch events
+* `zoib patch [options]`: read commands from stdin and write patch events to stdout
 
-Offline: zoib help patch commands
+Requires MONITOR, ZBASE, PATCH and PATCHMID. Live edits work in the
+patch and page lists and while inspecting a jack. Finish or cancel
+the module option editor before changing modules or connections.
+Return to the patch grid for get and put. Neither command saves a slot.
+Use Save on the pedal to keep changes. For offline help, run
+zoib help patch commands.
 
-* `zoib patch get [options] <file>`: live patch to local 32768-byte file; overwrites target
+* `zoib patch get [options] <file>`: write the live patch to a 32768-byte file, overwriting the target
 
-* `zoib patch put [options] <file>`: trusted 32768-byte file to live patch; unsaved edits discarded, not saved
+* `zoib patch put [options] <file>`: replace the live patch from a trusted 32768-byte file, discarding unsaved edits
 
 ### zoib nam
 
 compile A2-Lite model
 
 48 kHz A2-Lite or a container with one Lite model.
-Copy the result to \\ZOIB on your SD card.
+Use --peak-db -12 only if the signal at the NAM input stays below -12 dBFS.
+This improves quiet-signal precision. Louder peaks may clip internally.
+Copy the result to /ZOIB/ on your SD card.
 
 * `zoib nam compile [options] <capture.nam> <file.ZNA>`: prepare a new A2-Lite file for SD
+
+  * `--peak-db <dBFS>`: Expected input peak, -18..0 (default: 0)
+
+### zoib ir
+
+compile impulse response
+
+8-192 kHz WAV, max 30 s and 64 MiB. Output is up to 4 s at 48 kHz.
+Copy the result to /ZOIB/ on your SD card.
+
+* `zoib ir compile [options] <impulse.wav> <file.ZIR>`: prepare a new IR file for SD
 
 ## DEVELOPER COMMANDS
 
@@ -126,6 +173,25 @@ native DSP modules
   * `-o, --option <index>=<n>`: Module option (repeatable)
   * `-k, --knob <index>=<n>`: Initial knob value, 0..65535 (repeatable)
 
-<!-- TODO: FID and index selection -->
+Start JACK at 48 kHz. Run zoib live list and use the number before
+the module name as its function ID (FID). Options and jacks have
+separate zero-based indices. For -o use the option index and a listed
+choice number. For -k use an enabled CV input's jack index and a value
+from 0 to 65535. Check any option conditions on that jack.
+
+While running, type knob 1=32768 to change jack 1, or quit to stop.
+This example runs Slope Filter in high-pass mode with cutoff at midpoint.
+
+    zoib live run 15 -o 0=1 -k 1=32768
+
+## EXIT STATUS
+
+* `0` Success. In an interactive patch session, check each response for
+  `error` or `busy` even if the process exits successfully.
+* `1` I/O, transport or other failure.
+* `2` Invalid command or argument, including an out-of-range file size.
+* `3` Reply timeout. Check the pedal before repeating a write.
+* `4` Request refused, resource busy, missing package or unsupported input.
+* `5` Integrity check failed.
 
 <!-- END zoib manual -->

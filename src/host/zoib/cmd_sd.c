@@ -81,14 +81,19 @@ static zoib_result put(struct device *d, const struct invocation *cmd)
     return transfer(rc, transferred);
 }
 
-static const char notes[] = "8.3 filenames; reply timeout <= 0.5 s";
+static const char notes[] =
+    "Requires MONITOR, ZBASE and SDMIDI. Use 8.3 filenames in /ZOIB/ and a\n"
+    "reply timeout of at most 0.5 s. Transfers are limited to 16 MiB.\n"
+    "After an idle card change, check that the pedal has mounted the card.\n"
+    "Keep it inserted and stay out of the SD menu during transfers.";
 static const struct command children[] = {
     { .name = "ls", .connected = list, .summary = "filenames and sizes", .detail = notes },
     { .name = "stat", .connected = info, .summary = "file size", .detail = notes,
       .operands = (const struct operand[]){ { "<name>", .parse = name }, {0} } },
-    { .name = "get", .connected = get, .summary = "SD file to local file", .detail = notes,
+    { .name = "get", .connected = get, .summary = "copy an SD file to a new local file", .detail = notes,
       .operands = (const struct operand[]){ { "<name>", .parse = name }, { .name = "<file>" }, {0} } },
-    { .name = "put", .connected = put, .summary = "local file to SD file", .detail = notes,
+    { .name = "put", .connected = put, .detail = notes,
+      .summary = "create or overwrite an SD file (default name from local file)",
       .operands = (const struct operand[]){
           { .name = "<file>" }, { "<name>", .optional = 1, .parse = name }, {0} } },
     {0}

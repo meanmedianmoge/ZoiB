@@ -409,9 +409,10 @@ static zoib_result compatible(zinst_t *old, zinst_t *preview)
  * jacks together; do all allocation and destruction outside the mask. */
 static void merge(zinst_t *old, zinst_t *preview)
 {
+#ifndef ZOIB_HOST
     word mask;
-
     __asm__ volatile("cli %0;" : "=d"(mask) : : "memory");
+#endif
     memcpy(old->opt, preview->opt, sizeof old->opt);
     old->color = preview->color;
 
@@ -434,7 +435,9 @@ static void merge(zinst_t *old, zinst_t *preview)
         }
     }
 
+#ifndef ZOIB_HOST
     __asm__ volatile("sti %0;" : : "d"(mask) : "memory");
+#endif
 
     /* Removed jacks still belong to old. Use stock deletion to retire their
      * stars and panel references. The preview owns only its remaining jacks. */

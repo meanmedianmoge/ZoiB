@@ -1,18 +1,81 @@
 """Black-box CLI contract. Run python3 test/cli.py after make -C src zoib.
 No pedal, JACK server or emulator: a regular file records panel MIDI bytes.
 """
+import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+import wave
+import zlib
 
 
 ZOIB = Path(__file__).resolve().parents[1] / 'out/zoib'
 
 
-class Commands(unittest.TestCase):
+class CompilerTests:
+    def test_compile_ir(self):
+        source = self.device.with_name('impulse.wav')
+        output = self.device.with_name('HALL.ZIR')
+        with wave.open(str(source), 'wb') as f:
+            f.setparams((1, 2, 48000, 0, 'NONE', ''))
+            f.writeframes(b'\xff\x7f' + bytes(9598))
+        self.cli('ir', 'compile', source, output)
+        data = output.read_bytes()
+        self.assertEqual(data[:4], b'ZIR1')
+        self.assertEqual(int.from_bytes(data[4:8], 'little'), zlib.crc32(data[8:]))
+        self.assertEqual(len(data), 16 + 8 * int.from_bytes(data[8:12], 'little'))
+        self.assertEqual(data[16:20], data[20:24])
+        self.assertNotEqual(data[16:20], bytes(4))
+        self.cli('ir', 'compile', source, output, status=1)
+        self.assertEqual(output.read_bytes(), data)
+        self.cli('ir', 'compile', source, output.with_suffix('.ZNA'), status=2)
+        self.assertFalse(self.device.exists())
+
+    def test_compile_nam(self):
+        source = self.device.with_name('capture.nam')
+        output = self.device.with_name('AMP.ZNA')
+        cycle = [1, 3, 7, 17, 41, 101, 239]
+        layer = dict(channels=3, bottleneck=3, input_size=1, condition_size=1,
+                     groups_input=1, groups_input_mixin=1,
+                     head=dict(out_channels=1, kernel_size=16, bias=True),
+                     layer1x1=dict(active=True, groups=1), head1x1=dict(active=False),
+                     kernel_sizes=[6]*14 + [15, 15] + [6]*7,
+                     dilations=cycle*2 + [1, 13] + cycle,
+                     activation=[dict(type='LeakyReLU', negative_slope=0.01)]*23,
+                     gating_mode=['none']*23)
+        model = dict(architecture='WaveNet', sample_rate=48000,
+                     config=dict(head=None, layers=[layer]), weights=[0.01]*1871)
+        source.write_text(json.dumps(model))
+        self.cli('nam', 'compile', source, output)
+        data = output.read_bytes()
+        self.assertEqual(len(data), 5844)
+        self.assertEqual(data[:4], b'ZNA1')
+        self.assertEqual(int.from_bytes(data[4:8], 'little'), zlib.crc32(data[8:]))
+        explicit = output.with_name('ZERO.ZNA')
+        self.cli('nam', 'compile', '--peak-db', '0', source, explicit)
+        self.assertEqual(explicit.read_bytes(), data)
+        quiet = output.with_name('QUIET.ZNA')
+        result = self.cli('nam', 'compile', '--peak-db', '-12', source, quiet)
+        self.assertIn(b'-12 dBFS', result.stderr)
+        self.assertIn(b'clip', result.stderr)
+        tuned = quiet.read_bytes()
+        self.assertEqual(len(tuned), len(data))
+        self.assertEqual(int.from_bytes(tuned[4:8], 'little'), zlib.crc32(tuned[8:]))
+        self.assertNotEqual(tuned[8:], data[8:])
+        failed = self.device.with_name('BAD.ZNA')
+        for peak in ('1', '-19', 'nan', '-12dB'):
+            self.cli('nam', 'compile', '--peak-db', peak, source, failed, status=2)
+            self.assertFalse(failed.exists())
+        source.write_text('{}')
+        self.assertIn(b'48 kHz', self.cli('nam', 'compile', source, failed, status=4).stderr)
+        self.assertFalse(failed.exists())
+        self.assertFalse(self.device.exists())
+
+
+class Commands(CompilerTests, unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -50,7 +113,7 @@ class Commands(unittest.TestCase):
                     self.assertEqual(self.help(*path, flag), expected)
                 if len(path) == 2:
                     self.assertEqual(self.help(path[0], 'help', path[1]), expected)
-        for group in ('panel', 'midi', 'sd', 'nam', 'live'):
+        for group in ('panel', 'midi', 'sd', 'nam', 'ir', 'live'):
             self.assertEqual(self.help(group), self.help(group, '-h'))
         self.assertEqual(self.help('patch', 'help', 'connect'), self.help('help', 'patch', 'connect'))
         self.assertEqual(self.help('patch', 'help', 'oscillator', 'fm-in=on'),
@@ -147,6 +210,22 @@ class Commands(unittest.TestCase):
         self.assertIn(b'`-f, --format y4m`: stream, 10 fps', manual)
         self.assertIn(b'`-c, --channel <n>`: Panel MIDI channel, 1..16 (default: 1)', manual)
         self.assertIn(b'`-o, --option <index>=<n>`: Module option (repeatable)', manual)
+
+    def test_manual_guidance(self):
+        manual = self.help('manual')
+        self.assertNotIn(b'<!-- TODO', manual)
+        self.assertIn(b'## GETTING STARTED', manual)
+        self.assertIn(b'## EXIT STATUS', manual)
+        for command, text in (
+                (('reset',), b'unsaved edits'),
+                (('panel', 'display'), b'zoib panel display -f y4m | ffplay'),
+                (('live', 'run'), b'zoib live run 15 -o 0=1 -k 1=32768'),
+                (('patch',), b'grid for get and put')):
+            with self.subTest(command=command):
+                self.assertIn(text, self.help(*command, '-h'))
+                self.assertIn(text, manual)
+        self.assertIn(b'grid for get and put', self.help('patch', 'help', 'session'))
+        self.assertNotIn(b'grid for writes', self.help('patch', 'help', 'errors'))
 
     def test_manual_refresh(self):
         page = self.device.with_name('zoib.md')

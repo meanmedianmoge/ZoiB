@@ -227,6 +227,8 @@ int main(void)
     assert(writes == 1);
 
     /* Only completed successful loads persist; two rapid loads coalesce. */
+    clear_graph(NULL); /* Ordinary clears must not mark a load as rejected. */
+    assert(!load_rejected);
     load_rejected = 1;
     loaded(44, 4);
     loaded(45, 1);

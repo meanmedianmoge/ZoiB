@@ -5,8 +5,14 @@
 - Let Librarian refresh the slot and DSP display without scanning the patch. PatchMid reads the counters directly.
 - Send knob and cable gain changes in one MIDI round trip. PatchMid checks the slot, graph revision, values and previous setting before writing.
 - Add optional meter and checked-set calls to libzoib. Host ABI 5 and PatchMid protocol v3 remain compatible with older clients.
+- Allow live editing in patch and page lists and while inspecting a jack. Whole-patch transfers still require the grid.
+- Add the Windows x64 CLI with WinMM, alongside the Linux CLI. Include NAM and IR compilers in libzoib.
+- Optimize IR Room and fix buffer allocation when switching from NAM. Compile WAVs to .ZIR before updating conv.zpk.
+- Add optional --peak-db calibration for A2-Lite NAM captures. The default remains 0 dBFS.
+- Add the experimental I/Q phase splitter at FID 17. Slope Filter retains FID 15.
+- Expand the SDK and CLI guides and automate Linux and Windows regression tests.
 
-On ZoiB 2.5.0, update only patch.zpk and patchmid.zpk and reboot. The firmware image, bootloader and module packages are unchanged.
+From the first 2.5.1 build, replace patch.zpk. From 2.5.0, also replace patchmid.zpk. Update conv.zpk only after preparing .ZIR files. Reboot after updating. The firmware image and bootloader are unchanged.
 
 # 2026-12-26: v2.5.0
 

@@ -13,7 +13,7 @@ struct room {
     volatile int status; /* or negative zoib_result */
     unsigned peak, clear;
     struct engine *dsp;
-    struct scratch *fast;
+    void *tile, *twiddles; /* retained while the engine is cleared on reload */
     room_prepare prepare;
 };
 
