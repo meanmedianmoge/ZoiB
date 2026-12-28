@@ -19,7 +19,15 @@ bootloader. Reboot after updating the packages.
 If you use [IR Room](doc/packages/conv.md), compile each WAV on your computer
 before replacing `conv.zpk`. Run `zoib ir compile hall.wav HALL.ZIR` and
 copy the result to `/ZOIB/`. Keep the original filename stem so saved patches
-find the new response. The release includes the [Linux and Windows CLI](doc/README.md#the-zoib-cli-and-sdk).
+find the new response. The release includes [command-line tools for
+Linux, Windows and macOS](doc/README.md#the-zoib-cli-and-sdk).
+
+On macOS 11 or later, download [zoib-macos.zip](https://github.com/meanmedianmoge/ZoiB/releases/download/2.5.1/zoib-macos.zip)
+or use the same executable in the full release. The signed and notarized
+CLI supports Apple Silicon and Intel. Run `./zoib-macos midi list` and
+follow the [CoreMIDI setup guide](doc/README.md#macos-midi-setup).
+If you already have the 2.5.1 update with I/Q and compiled IR files,
+your SD card needs no changes.
 
 ## Current additions
 Modules

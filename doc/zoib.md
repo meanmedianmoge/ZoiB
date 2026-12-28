@@ -4,7 +4,9 @@ zoib(1) -- Control a ZoiB pedal over MIDI
 See the [ZoiB quickstart](README.md) for firmware setup and the
 [package guide](packages/README.md) for installation requirements.
 
-This reference shows the Linux commands. For Windows x64, see
+This reference shows the Linux commands. On macOS, see
+[macOS MIDI setup](README.md#macos-midi-setup) and run
+`./zoib-macos manual` for the CoreMIDI version. For Windows x64, see
 [Windows MIDI setup](README.md#windows-midi-setup) and run
 `.\zoib.exe manual` for the WinMM version.
 

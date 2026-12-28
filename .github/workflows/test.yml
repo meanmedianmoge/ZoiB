@@ -27,8 +27,14 @@ jobs:
       - uses: actions/checkout@v5
       - name: Install GNU Make
         run: command -v gmake || brew install make
-      - name: Check the universal SDK and run native compiler, DSP and regression tests
+      - name: Test the universal CLI, CoreMIDI, SDK and native DSP
         run: gmake -C src -j4 test/macos
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'macos-15'
+        with:
+          name: macos-universal
+          path: out/zoib-macos.zip
+          if-no-files-found: error
 
   # Match the Debian 12 MinGW-w64 toolchain used for the release executable.
   cross:

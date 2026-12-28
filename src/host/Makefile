@@ -1,6 +1,7 @@
 # Linux SDK and CLI share control objects. Both use the system zlib.
 .PHONY: linux libzoib zoib native
 # Fixed paths: clean removes these outputs.
+override MAC_CLI := ../out/zoib-macos
 override CLI := ../out/zoib
 override SDK := ../out/sdk
 override SDK_FILES := $(SDK)/lib/libzoib.so $(SDK)/include/zoib.h $(SDK)/include/zoib_result.h

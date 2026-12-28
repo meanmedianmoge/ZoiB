@@ -119,6 +119,26 @@ For your own application, see `sdk/include/zoib.h` in the release or
 the MIDI and timing callbacks, patch operations, display polling and
 offline asset compilers in `libzoib`.
 
+### macOS MIDI setup
+
+In Terminal, open the folder containing `zoib-macos`. The same executable
+runs on Apple Silicon and Intel Macs with macOS 11 or later.
+
+```sh
+./zoib-macos midi list
+./zoib-macos --dev coremidi:-123,456 status
+```
+
+Replace `-123` with the input ID **from** the pedal and `456` with the
+output ID **to** it. Keep any minus signs. CoreMIDI IDs can differ from
+the port numbers on the interface. The CLI requires both IDs. To reuse
+the pair in this shell, run `export ZOIB_DEV=coremidi:-123,456` with your
+IDs. Run `./zoib-macos ping` to check the connection.
+
+Use `./zoib-macos manual` for the Mac commands. Patch editing, panel
+control and file transfers use MIDI. Help and NAM and IR compilation
+work offline. The local JACK audio runner is Linux-only.
+
 ### Windows MIDI setup
 
 Open PowerShell in the extracted release folder. List the MIDI ports, then

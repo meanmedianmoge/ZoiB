@@ -38,7 +38,7 @@ include host/Makefile
 # Never follow an output directory link into the source tree or an SD card.
 check-dirs:
 	for path in .obj ../out ../out/sdcard ../out/sdcard/zoib ../out/extras \
-	            $(SDK) $(SDK)/include $(SDK)/lib $(SDK_FILES) $(CLI) $(WIN_CLI) $(CLI).1 $(CLI).1.html; do \
+	            $(SDK) $(SDK)/include $(SDK)/lib $(SDK_FILES) $(CLI) $(WIN_CLI) $(MAC_CLI) $(MAC_CLI).zip $(CLI).1 $(CLI).1.html; do \
 	    test ! -L "$$path" || { echo "Unsafe output link: $$path" >&2; exit 1; }; \
 	done
 
@@ -49,18 +49,21 @@ endif
 endif
 clean: check-dirs
 	$(call step,CLEAN,.obj/ ../out/) rm -rf .obj $(SDK) ../out/sdcard ../out/extras
-	rm -f $(CLI) $(WIN_CLI) $(CLI).1 $(CLI).1.html ../out/zmod-live
+	rm -f $(CLI) $(WIN_CLI) $(MAC_CLI) $(MAC_CLI).zip $(CLI).1 $(CLI).1.html ../out/zmod-live
 
 help:
 	@printf '%s\n' \
-	    'make [verbose=1] [all|pedal|linux|windows|test-windows|test|libzoib|zoib|native|manual|man|doc|release|clean]' \
+	    'make [verbose=1] [all|pedal|linux|macos|windows|test-windows|test|libzoib|zoib|native|manual|man|doc|release|clean]' \
 	    '  pedal    SD tree and extras (bfin-elf-* on PATH, ../$(FW_IMAGE))' \
 	    '  linux    Linux CLI and SDK (zlib, JACK headers; JACK optional at runtime)' \
+	    '  macos    Universal CoreMIDI CLI (macOS)' \
+	    '  package/macos  Standalone universal CLI ZIP in ../out/' \
+	    '  notarize/macos  Test, Developer ID sign and submit the CLI ZIP to Apple' \
 	    '  windows  $(WIN_CLI) ($(WIN_CC))' \
 	    '  test-windows  Run Windows CLI and mock WinMM tests with Wine' \
 	    '  test     Run host tests (test/NAME for a single runner)' \
-	    '  test/macos  Universal SDK, offline compilers and native tests (macOS)' \
-	    '  release  Build and verify the distribution ZIP under ../release/' \
+	    '  test/macos  Universal CLI, CoreMIDI, SDK and native tests (macOS)' \
+	    '  release  Distribution ZIP in ../release/ (add MACOS_CLI=../out/zoib-macos for Mac)' \
 	    '  manual   ../doc/zoib.md' \
 	    '  man      ../out/zoib.1 ../out/zoib.1.html (ronn)' \
 	    '  doc      Refresh tracked ../doc/zoib.md and ../doc/packages/ guides (requires pedal inputs)' \

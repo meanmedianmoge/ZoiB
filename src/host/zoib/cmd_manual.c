@@ -24,6 +24,11 @@ static int run(const struct invocation *cmd)
          "    .\\zoib.exe --dev winmm:2,10 status\n\n"
          "Set `ZOIB_DEV` to reuse the pair. Windows requires an explicit selection.\n"
          "Use `zoib help` or `zoib help patch commands` offline.\n"
+#elif defined(__APPLE__)
+         "Select the CoreMIDI input from the pedal and output to the pedal.\n"
+         "Replace both example IDs, keeping any minus signs.\n\n"
+         "    ./zoib-macos --dev coremidi:-123,456 status\n\n"
+         "Set `ZOIB_DEV` to reuse the pair. Use `./zoib-macos help` offline.\n"
 #else
          "Substitute your device path in this example.\n\n"
          "    zoib --dev /dev/snd/midiC1D0 status\n\n"

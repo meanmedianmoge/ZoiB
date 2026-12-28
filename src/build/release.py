@@ -2,6 +2,7 @@
 from pathlib import Path
 import re
 import stat
+import struct
 import subprocess
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
@@ -41,8 +42,27 @@ def read(path: Path) -> bytes:
     return path.read_bytes()
 
 
+def macos_binary(path: Path) -> bytes:
+    """Check the universal Mach-O and both executable headers on either build host."""
+    data = read(path)
+    error = ValueError(f'{path}: expected a universal arm64 + x86_64 Mach-O CLI')
+    if len(data) < 48 or struct.unpack_from('>II', data) != (0xcafebabe, 2):
+        raise error
+    expected = {0x01000007, 0x0100000c}
+    for index in range(2):
+        cpu, _, offset, size, _ = struct.unpack_from('>5I', data, 8 + 20 * index)
+        if cpu not in expected or offset < 48 or size < 32 or offset + size > len(data):
+            raise error
+        magic, arch, _, kind = struct.unpack_from('<4I', data, offset)
+        if (magic, arch, kind) != (0xfeedfacf, cpu, 2):  # MH_MAGIC_64, MH_EXECUTE
+            raise error
+        expected.remove(cpu)
+    return data
+
+
 def archive(pedal: dict[Path, bytes], pages: dict[str, bytes], portable: set[int],
-            native: Path, cli: Path, windows: Path, sources: list[Path]) -> Path:
+            native: Path, cli: Path, windows: Path, sources: list[Path],
+            macos: Path = None) -> Path:
     files = {path.relative_to(OUT): data for path, data in pedal.items()}
     if base.sha256(files[Path('sdcard') / base.FILENAME]) != base.layout.RESIDENT_SHA256:
         raise ValueError('release flash SHA-256 differs from the pinned resident image')
@@ -51,6 +71,9 @@ def archive(pedal: dict[Path, bytes], pages: dict[str, bytes], portable: set[int
             raise ValueError(f'{path}: changed since admission')
     files[Path('zoib')] = read(cli)
     files[Path('zoib.exe')] = read(windows)
+    if macos is not None:
+        files[Path('zoib-macos')] = macos_binary(macos)
+        files[Path('LICENSE')] = read(ROOT / 'LICENSE')
     files[Path('LICENSE.zlib')] = read(base.ROOT / 'host/zoib/windows/LICENSE.zlib')
     files[Path('sdk/Makefile')] = read(base.ROOT / 'host/libzoib/sdk.mk')
     files[Path('sdk/include/zoib.h')] = read(base.ROOT / 'host/libzoib/include/zoib.h')
@@ -84,6 +107,11 @@ def archive(pedal: dict[Path, bytes], pages: dict[str, bytes], portable: set[int
     if directory.is_symlink():
         raise ValueError(f'{directory}: refusing to follow release directory link')
     destination = directory / f'zoib-{version()}.zip'
+    return write_zip(destination, files)
+
+
+def write_zip(destination: Path, files: dict[Path, bytes]) -> Path:
+    directory = destination.parent
     directory.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=directory) as tmp:
         candidate = Path(tmp) / destination.name
@@ -91,7 +119,14 @@ def archive(pedal: dict[Path, bytes], pages: dict[str, bytes], portable: set[int
             for path, data in sorted(files.items()):
                 # Fixed timestamps and modes make repeated archives identical.
                 entry = ZipInfo(f'{destination.stem}/{path}')
-                entry.external_attr = (0o100755 if path == Path('zoib') else 0o100644) << 16
+                entry.external_attr = (0o100755 if path in (Path('zoib'), Path('zoib-macos')) else 0o100644) << 16
                 bundle.writestr(entry, data, compress_type=ZIP_DEFLATED)
         candidate.replace(destination)
     return destination
+
+
+if __name__ == '__main__':
+    write_zip(OUT / 'zoib-macos.zip', {
+        Path('zoib-macos'): macos_binary(OUT / 'zoib-macos'),
+        Path('LICENSE'): read(ROOT / 'LICENSE'),
+    })

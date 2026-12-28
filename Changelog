@@ -10,7 +10,8 @@
 - Optimize IR Room and fix buffer allocation when switching from NAM. Compile WAVs to .ZIR before updating conv.zpk.
 - Add optional --peak-db calibration for A2-Lite NAM captures. The default remains 0 dBFS.
 - Add the experimental I/Q phase splitter at FID 17. Slope Filter retains FID 15.
-- Expand the SDK and CLI guides and automate Linux and Windows regression tests.
+- Add the signed and notarized universal macOS CLI with CoreMIDI. Include it in the full ZIP and as a separate download.
+- Expand the SDK and CLI guides and automate Linux, macOS and Windows regression tests.
 
 From the first 2.5.1 build, replace patch.zpk. From 2.5.0, also replace patchmid.zpk. Update conv.zpk only after preparing .ZIR files. Reboot after updating. The firmware image and bootloader are unchanged.
 
