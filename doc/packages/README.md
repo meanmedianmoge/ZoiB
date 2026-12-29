@@ -50,4 +50,8 @@ Experiments, Work in progress, but might not build, might not work, might eat yo
 - [I/Q](iq.md) — Split a mono signal into two outputs about 90 degrees apart.
 - [IR Room](conv.md) — Mono to stereo wet. Select an IR in /ZOIB
 
+### System
+
+- [SRAM](sram.md) — Give module connections and audio buffers more fast memory.
+
 [Documentation](../README.md)

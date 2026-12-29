@@ -17,3 +17,11 @@ The NAM model compiler is available online as well at https://zoib.zevv.nl/
 
 `zoib nam compile <input.nam> <output.zna>`
 
+## Memory
+
+NAM allocates its work area and eight prioritized history buffers from
+the firmware allocator. It works with or without [SRAM](sram.md). Use this
+version with SRAM because older NAM builds reserve a conflicting memory
+range. If fast memory runs out, SDRAM can increase DSP load. Check the
+status output after loading a model. A render that exceeds its time limit
+mutes the module until you reload the model. Model files are unchanged.

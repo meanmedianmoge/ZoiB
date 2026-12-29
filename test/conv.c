@@ -51,10 +51,11 @@ struct heap { uintptr_t start; unsigned size, used, committed; };
 static struct heap scratch, data;
 static struct { void *ptr; struct heap *heap; unsigned bytes; } live[3];
 static unsigned count;
-static int fail_engine;
+static unsigned fail_at;
 
 void *fw_alloc(int kind, unsigned size)
 {
+    if (fail_at == count + 1) return NULL;
     unsigned bytes = (size + 15u) & ~7u; /* header and alignment */
     struct heap *h = NULL;
     if (kind == ZALLOC_FAST) {
@@ -68,9 +69,9 @@ void *fw_alloc(int kind, unsigned size)
             }
             h = NULL;
         }
-    } else if (fail_engine) return NULL;
+    }
     assert(count < 3);
-    void *ptr = (void *)(h ? h->start + h->used + 8 : (uintptr_t)0x100000);
+    void *ptr = (void *)(h ? h->start + h->used + 8 : (uintptr_t)(0x100000 + count * 8192));
     if (h) h->used += bytes;
     live[count].ptr = ptr;
     live[count].heap = h;
@@ -90,22 +91,25 @@ TEST swap_modules(void)
     struct room room = {0};
     scratch = (struct heap){0xffb00000u, 0xfb0u, 0, 0};
     data = (struct heap){0xff8013b4u, 0x2bfcu, 0, 0};
-    void *cold = room_fast(6144);
+    void *cold = fw_alloc(ZALLOC_FAST, 6144);
     assert(cold);
     fw_free(cold);
 
-    /* NAM's auxiliary buffer fits scratchpad. Its 5124-byte work buffer
-     * must come from data A. Vary how much scratchpad is available. */
+    /* Reuse the padded NAM work block with varying scratchpad space. */
     for (int small = 0; small < 2; ++small) {
         scratch = (struct heap){0xffb00000u, small ? 1536u : 0xfb0u, 0, 0};
         data = (struct heap){0xff8013b4u, 0x2bfcu, 0, 0};
         for (int i = 0; i < 100; ++i) {
+            void *work = fw_alloc(ZALLOC_FAST, NAM_WORK + 8);
             void *aux = fw_alloc(ZALLOC_FAST, 1260);
-            void *work = fw_alloc(ZALLOC_FAST, NAM_WORK);
-            assert(live[0].heap == &scratch && live[1].heap == &data);
-            fw_free(work);
+            assert(live[0].heap == &data && live[1].heap == &scratch);
             fw_free(aux);
-            if (!i) assert(!room_fast(6144)); /* old request falls back to SDRAM */
+            fw_free(work);
+            if (!i) {
+                void *combined = fw_alloc(ZALLOC_FAST, 6144);
+                assert(combined && !live[0].heap);
+                fw_free(combined);
+            }
             assert(room_alloc_buffers(&room));
             assert(live[0].heap == &data && live[1].heap == (small ? &data : &scratch));
             room_free_buffers(&room);
@@ -113,13 +117,17 @@ TEST swap_modules(void)
         }
     }
     /* Failure at each stage must also leave teardown safe. */
-    fail_engine = 1;
-    assert(!room_alloc_buffers(&room) && !count);
-    fail_engine = 0;
-    data = (struct heap){0xff8013b4u, 4608, 0, 0};
-    assert(!room_alloc_buffers(&room) && !count); /* only tile fits */
-    data.size = data.committed = 0;
-    assert(!room_alloc_buffers(&room) && !count); /* neither fits */
+    for (fail_at = 1; fail_at <= 3; ++fail_at) {
+        assert(!room_alloc_buffers(&room) && !count);
+        assert(!room.tile && !room.twiddles && !room.dsp);
+    }
+    fail_at = 0;
+    scratch = (struct heap){0};
+    data = (struct heap){0xff901180u, 4608, 0, 0};
+    assert(room_alloc_buffers(&room) && live[0].heap == &data && !live[1].heap);
+    room_free_buffers(&room);
+    data = (struct heap){0};
+    assert(room_alloc_buffers(&room) && !live[0].heap && !live[1].heap);
     room_free_buffers(&room);
     assert(!count);
     PASS();

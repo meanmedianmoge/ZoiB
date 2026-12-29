@@ -4,19 +4,6 @@
 #include "room.h"
 #include "engine.h"
 
-/* The 5.41 fast allocator tries scratchpad, then L1 data A, then SDRAM.
- * Only the first two can meet the FFT deadline. */
-static inline void *room_fast(unsigned bytes)
-{
-    void *p = fw_alloc(ZALLOC_FAST, bytes);
-    uintptr_t base = (uintptr_t)p;
-    if ((base >= 0xff800000u && base <= 0xff804000u - bytes) ||
-        (base >= 0xffb00000u && base <= 0xffb01000u - bytes))
-        return p;
-    if (p) fw_free(p);
-    return 0;
-}
-
 static inline void room_free_buffers(struct room *room)
 {
     if (room->dsp) fw_free(room->dsp);
@@ -26,13 +13,13 @@ static inline void room_free_buffers(struct room *room)
     room->twiddles = room->tile = 0;
 }
 
-/* A freed NAM work block fits the 4096-byte tile but not the combined
- * 6144-byte request. Stock can only extend its heap in whole requests.
- * Allocate the tile first so the smaller table can use either L1 heap. */
+/* Keep the 4096-byte tile and 2048-byte twiddle table separate so they
+ * can reuse different heaps after NAM. Accept the allocator's SDRAM
+ * fallback when L1 is full. Monitor peak load on the pedal. */
 static inline int room_alloc_buffers(struct room *room)
 {
-    room->tile = room_fast(TILE * sizeof(wide));
-    if (room->tile) room->twiddles = room_fast(TILE * sizeof(packed));
+    room->tile = fw_alloc(ZALLOC_FAST, TILE * sizeof(wide));
+    if (room->tile) room->twiddles = fw_alloc(ZALLOC_FAST, TILE * sizeof(packed));
     if (room->twiddles) room->dsp = fw_alloc(ZALLOC_SDRAM, sizeof *room->dsp);
     if (room->dsp) return 1;
     room_free_buffers(room);

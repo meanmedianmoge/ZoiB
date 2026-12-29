@@ -83,6 +83,8 @@ static uint8_t write_buffer[RECORD_SIZE];
 static unsigned selected, writes, transferred, queued, transaction, writable;
 static unsigned fail_close, busy, busy_preflight;
 static int file;
+static zoib_result open_error;
+static unsigned opens, fail_open_at;
 static uint64_t clock_ticks;
 static uint64_t now(void) { return clock_ticks; }
 static zoib_result arm(struct zsched_work *item, uint64_t due)
@@ -148,6 +150,8 @@ static void loaded(unsigned slot, unsigned load_state)
 zoib_result zsd_open(zsd_owner owner, const char *name, zsd_fs_mode mode)
 {
     assert(owner == &resume && !transaction && file == -1);
+    ++opens;
+    if (opens == fail_open_at) return open_error;
     if (busy) { clock_ticks += zsched_ms(100); return ZOIB_EBUSY; }
     unsigned index = name[6] - '0';
     assert(index < 2);
@@ -270,7 +274,9 @@ int main(void)
     reset();
     fw_sd_volume = NULL;
     boot_patch(10);
-    assert(selected == 10 && !queued);
+    assert(selected == 10);
+    run();
+    assert(!resume.ready);
 
     reset();
     busy = 1;
@@ -296,5 +302,131 @@ int main(void)
     run();
     assert(resume.saved.value == 19 && !strcmp(last_title, "ZoiB"));
     boot(19);
+
+    /* A module registration and a delayed foreground pass must not lose
+     * a pending save. Simulate a busy card on its first open, then a
+     * newer program change while the retry is waiting. */
+    unsigned before = writes;
+    loaded(63, 4);
+    ++module_generation;
+    ++module_count;
+    clock_ticks += zsched_ms(2500);
+    busy = 1;
+    assert(queued);
+    queued = 0;
+    work.run(&work);
+    assert(queued && writes == before && resume.saved.value == 19);
+    busy = 0;
+    loaded(39, 4);
+    run();
+    assert(writes == before + 1 && resume.saved.value == 39);
+    boot(39);
+    /* Boot without a mounted volume. Recover the setting without
+     * selecting a second patch or saving the automatic fallback. */
+    before = writes;
+    reset();
+    fw_sd_volume = NULL;
+    boot_patch(10);
+    assert(selected == 10);
+    loaded(10, 4);
+    fw_sd_volume = &card;
+    run();
+    assert(resume.ready && resume.saved.value == 39 && writes == before);
+    loaded(63, 4);
+    run();
+    ++before;
+    assert(writes == before && resume.saved.value == 63);
+
+    /* Lose the second read. A user choice during recovery takes priority
+     * over both the stock fallback and the old journal. */
+    reset();
+    open_error = ZOIB_EIO;
+    fail_open_at = opens + 2;
+    boot_patch(10);
+    for (unsigned i = 0; queued && selected == NO_SLOT; ++i) {
+        assert(i < 20);
+        queued = 0;
+        work.run(&work);
+    }
+    assert(selected == 10 && queued && work.deadline > clock_ticks);
+    loaded(10, 4);
+    loaded(39, 4);
+    run();
+    ++before;
+    assert(writes == before && resume.saved.value == 39);
+
+    /* Transient failure before opening for write, then loss of the
+     * verification read after commit. Never commit the latter twice. */
+    open_error = ZOIB_ENOTREADY;
+    fail_open_at = opens + 1;
+    loaded(63, 4);
+    run();
+    ++before;
+    assert(writes == before && resume.saved.value == 63);
+    fail_open_at = opens + 2;
+    loaded(39, 4);
+    run();
+    ++before;
+    assert(writes == before && resume.saved.value == 39);
+    boot(39);
+
+    /* The boot deadline can expire with an accepted open outstanding.
+     * Drain it before retrying. A rejected fallback must not suppress a
+     * subsequent deliberate load of that same slot. */
+    reset();
+    boot_patch(10);
+    queued = 0;
+    work.run(&work);
+    assert(transaction && file == 0);
+    clock_ticks += zsched_ms(BOOT_MS);
+    run();
+    assert(selected == 10 && resume.ready && !transaction && file == -1);
+    load_rejected = 1;
+    loaded(10, 4);
+    loaded(10, 4);
+    run();
+    ++before;
+    assert(writes == before && resume.saved.value == 10);
+
+    /* A long outage exhausts the background retries. The next successful
+     * load kicks off a fresh scan, even after the original boot timeout. */
+    reset();
+    busy = 1;
+    boot_patch(10);
+    run();
+    assert(selected == 10 && !resume.ready && !queued);
+    loaded(10, 4);
+    unsigned exhausted = opens;
+    loaded(63, 4);
+    run();
+    assert(!queued && writes == before && opens == exhausted + MAX_RETRIES);
+    busy = 0;
+    loaded(47, 4);
+    run();
+    ++before;
+    assert(writes == before && resume.saved.value == 47);
+
+    /* Quarantine is terminal, including across later patch changes. */
+    fail_close = 1;
+    loaded(39, 4);
+    run();
+    unsigned stopped = opens;
+    loaded(63, 4);
+    run();
+    assert(!resume.ready && writes == before && opens == stopped);
+    boot(47);
+
+    /* A later Off record must prevail even if the first scan fails. */
+    zresume_set(0);
+    run();
+    before = writes;
+    reset();
+    open_error = ZOIB_EIO;
+    fail_open_at = opens + 2;
+    boot_patch(10);
+    run();
+    loaded(39, 4);
+    run();
+    assert(selected == 10 && resume.ready && !zresume_enabled() && writes == before);
     puts("Patch resume, recovery after boot fallback, and interrupted SD writes passed");
 }

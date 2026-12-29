@@ -21,3 +21,11 @@ and trims the tail to at most four seconds. Mono input feeds both channels.
 For patches saved with the WAV version of IR Room, keep the same filename
 stem when compiling. A patch that used `HALL.WAV` will look for `HALL.ZIR`.
 Keep the original WAV if you plan to use the earlier module again.
+
+## Memory
+
+IR Room allocates the 4 KiB FFT tile and 2 KiB twiddle table separately
+to reuse smaller blocks after NAM. Both can use the optional [SRAM](sram.md)
+heaps or fall back to SDRAM. Check the peak output and the grid DSP meter
+with the longest response you plan to use. A successful load does not
+guarantee enough processing time for every audio block.

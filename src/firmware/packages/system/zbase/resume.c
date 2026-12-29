@@ -10,7 +10,7 @@
 enum {
     SLOT_COUNT = 64, NO_SLOT = SLOT_COUNT, DISABLED,
     RECORD_SIZE = 16, RECORD_MAGIC = 0x3150525a, /* ZRP1 */
-    SETTLE_MS = 250, RETRY_MS = 1000, BOOT_MS = 1500, MENU_WAIT_MS = 1500,
+    MAX_RETRIES = 3, SETTLE_MS = 250, RETRY_MS = 1000, BOOT_MS = 1500, MENU_WAIT_MS = 1500,
 };
 
 enum phase { IDLE, PREPARE, OPEN, OPEN_WAIT, TRANSFER, TRANSFER_WAIT, CLOSE, CLOSE_WAIT };
@@ -32,6 +32,8 @@ static struct {
     unsigned copy, last_slot, start_slot;
     enum setting_change toggle;
     int ready, reading, verifying, valid, boot_pending;
+    unsigned retries;
+    int recoverable, fallback_pending, save_requested;
     uint8_t record[RECORD_SIZE];
     uint8_t readback[RECORD_SIZE];
 } resume = { .saved = { .value = DISABLED, .file = -1 }, .last_slot = NO_SLOT };
@@ -75,12 +77,39 @@ static void begin_read(void)
     resume.phase = OPEN;
 }
 
+/* A failed scan or uncertain write invalidates the cached choice of
+ * which copy to replace. Only retry by reading both copies afresh.
+ * Background recovery never mounts media or resets a stopped backend. */
+static void invalidate_journal(zoib_result result)
+{
+    resume.ready = 0;
+    resume.recoverable = result == ZOIB_ENOTREADY || result == ZOIB_EBUSY ||
+                         result == ZOIB_ETIMEDOUT || result == ZOIB_EIO ||
+                         result == ZOIB_ESTALE || result == ZOIB_ENOENT;
+}
+
+static int needs_save(void)
+{
+    return resume.ready && resume.save_requested && resume.saved.value != DISABLED &&
+           resume.last_slot < SLOT_COUNT && resume.last_slot != resume.saved.value;
+}
+
+static void schedule_idle(void)
+{
+    if (resume.recoverable && resume.retries < MAX_RETRIES)
+        schedule(load_sched->now() + zsched_ms(RETRY_MS));
+    else if (needs_save())
+        schedule(resume.write_after);
+}
+
 static void select_start(unsigned slot)
 {
     resume.boot_pending = 0;
     /* A panel or MIDI load during the SD read takes precedence. */
-    if (!fw_load_state && resume.last_slot == NO_SLOT)
+    if (!fw_load_state && resume.last_slot == NO_SLOT) {
+        resume.fallback_pending = !resume.ready;
         fw_select_patch(slot);
+    }
 }
 
 static void boot_patch(unsigned slot)
@@ -91,8 +120,9 @@ static void boot_patch(unsigned slot)
     if (!resume.volume || load_sched->arm_at(&work, 0) != ZOIB_OK) {
         resume.phase = IDLE;
         resume.reading = 0;
-        resume.boot_pending = 0;
-        fw_select_patch(slot);
+        invalidate_journal(ZOIB_ENOTREADY);
+        select_start(slot);
+        schedule_idle();
     }
 }
 ZHOOK_CALL(fw_hook_start_patch, fw_select_patch, boot_patch);
@@ -117,12 +147,19 @@ static void patch_finished(void)
     /* The loader also calls back on failure, and can be superseded by a
      * new request (state 1). State 4 is the decode/completion state. */
     int rejected = load_rejected;
+    int fallback = resume.fallback_pending && fw_loading_slot == resume.start_slot;
+    resume.fallback_pending = 0;
     load_rejected = 0;
     if (!rejected && fw_load_state == 4 && fw_loading_slot < SLOT_COUNT) {
+        /* A late scan restores the setting, never the sound. Don't
+         * overwrite the last good record with stock's fallback either. */
+        resume.save_requested = !fallback;
         resume.last_slot = fw_loading_slot;
+        if (resume.save_requested)
+            resume.retries = 0;
         resume.write_after = load_sched->now() + zsched_ms(SETTLE_MS);
-        if (resume.ready && resume.saved.value != DISABLED && resume.phase == IDLE)
-            schedule(resume.write_after);
+        if (resume.phase == IDLE)
+            schedule_idle();
     }
     fw_patch_load_finished_orig();
 }
@@ -166,6 +203,7 @@ void zresume_set(int enabled)
 
     /* Probe again in the foreground. The card may have become ready or
      * been replaced since the boot read. Rescan before writing either copy. */
+    resume.retries = 0;
     resume.toggle = enabled ? TURN_ON : TURN_OFF;
     resume.menu_deadline = load_sched->now() + zsched_ms(MENU_WAIT_MS);
     resume.phase = PREPARE;
@@ -195,9 +233,14 @@ static void end_read(zoib_result result)
 {
     resume.reading = 0;
     resume.phase = IDLE;
-    resume.ready = result == ZOIB_OK;
-    if (resume.ready)
+    resume.boot_deadline = 0;
+    if (result == ZOIB_OK) {
+        resume.ready = 1;
+        resume.recoverable = 0;
         resume.saved = resume.scanned;
+    } else {
+        invalidate_journal(result);
+    }
 
     if (resume.boot_pending) {
         unsigned slot = resume.ready && resume.saved.value < SLOT_COUNT ?
@@ -252,10 +295,8 @@ static void end_io(zoib_result result)
     else {
         if (result == ZOIB_OK)
             result = ZOIB_EIO;
-        resume.write_after = load_sched->now() + zsched_ms(RETRY_MS);
+        invalidate_journal(result);
     }
-    if (result == ZOIB_EQUARANTINED || result == ZOIB_ENOTREADY)
-        resume.ready = 0;
     finish_toggle(result);
 }
 
@@ -268,7 +309,7 @@ static void start_io(zoib_result result, enum phase wait)
         return;
     else if (result != ZOIB_EBUSY ||
              (resume.phase == OPEN &&
-              (resume.toggle ? load_sched->now() >= resume.menu_deadline : !resume.reading)))
+              (resume.toggle ? load_sched->now() >= resume.menu_deadline : !resume.boot_pending)))
         end_io(result);
 }
 
@@ -313,17 +354,28 @@ static void advance(struct zsched_work *item)
 
     if (resume.boot_pending && !resume.boot_deadline)
         resume.boot_deadline = now + zsched_ms(BOOT_MS);
-    if (resume.reading && !resume.toggle && now >= resume.boot_deadline) {
+    if (resume.boot_deadline && now >= resume.boot_deadline) {
         if (resume.boot_pending)
             select_start(resume.start_slot);
         /* No handle is held in OPEN. Any accepted operation still needs
          * to be polled through close before releasing our SD owner. */
-        if (resume.phase == OPEN)
+        if (resume.phase == OPEN) {
             end_read(ZOIB_ETIMEDOUT);
+            schedule_idle();
+            return;
+        }
     }
 
-    if (resume.phase == IDLE && resume.ready && resume.saved.value != DISABLED &&
-        resume.last_slot < SLOT_COUNT && resume.last_slot != resume.saved.value) {
+    if (resume.phase == IDLE && resume.recoverable && resume.retries < MAX_RETRIES) {
+        ++resume.retries;
+        if (!fw_sd_volume) {
+            schedule_idle();
+            return;
+        }
+        begin_read();
+    }
+
+    if (resume.phase == IDLE && needs_save()) {
         if (now < resume.write_after || fw_load_state) {
             schedule(now < resume.write_after ? resume.write_after : now + zsched_ms(SETTLE_MS));
             return;
@@ -371,7 +423,6 @@ static void advance(struct zsched_work *item)
 
     if (resume.phase != IDLE)
         schedule(0);
-    else if (resume.ready && resume.saved.value != DISABLED &&
-             resume.last_slot < SLOT_COUNT && resume.last_slot != resume.saved.value)
-        schedule(resume.write_after);
+    else
+        schedule_idle();
 }

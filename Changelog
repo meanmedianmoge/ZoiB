@@ -1,6 +1,9 @@
 
-# 2026-12-28: v2.5.1
+# 2026-12-29: v2.5.1
 
+- Add optional experimental SRAM for extra fast memory on 5.41. Remove it and power cycle before factory tests or calibration.
+- Share fast memory between NAM and IR Room with SDRAM fallback. Update both effects when using SRAM.
+- Retry recent patch recall after temporary SD failures without changing the playing patch or overwriting the previous slot with the startup fallback.
 - Accept Euroburo fixed panel ports in the CLI and SDK when reading jack focus, parameters and cable endpoints. No pedal update is required.
 - Fix audio crackles during live editing on busy patches. Patch now gathers cables without masking audio interrupts or allocating a list node for each connection.
 - Let Librarian refresh the slot and DSP display without scanning the patch. PatchMid reads the counters directly.

@@ -18,6 +18,13 @@ At boot it uses the latest valid record in `/ZOIB/RESUME0.DAT` and
 uses its configured **Start Patch**. If power is cut during a write, the
 previous valid record may be used.
 
+If the card is temporarily unavailable at boot, the pedal starts on
+**Start Patch**. ZoiB retries a failed read or save up to three times at
+one-second intervals, checking both records before writing again. A later
+successful patch selection starts another round if needed. Recovery leaves
+the current patch playing and preserves the previous saved slot until you
+choose a patch. If the SD service has stopped for safety, reboot the pedal.
+
 Keep the ZoiB card inserted while using this setting. It recalls the stored
 patch in that slot. Use the pedal's **Save** command to keep any edits before
 shutting down. If you replace the internal patch bank, startup recalls the
