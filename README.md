@@ -41,6 +41,9 @@ Modules
 Settings
 - Resume Patch, a setting to load the previously-used patch before power cycle (this overrides the fixed numbered patch load in the stock settings)
 
+## Experiments in source
+- [Poly Pitch](doc/packages/pitchcv.md), a one-to-six-voice pitch detector with an adjustable lowest frequency
+
 ## Future plans/ideas (no promises)
 Modules
 - Time-stretch on looper/sampler
