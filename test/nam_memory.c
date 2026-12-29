@@ -12,7 +12,7 @@ void *fw_alloc(int kind, unsigned size)
     if (++calls == fail_at) return NULL;
     if (calls == 1) assert(size == sizeof(struct work) + COPY_PAD);
     else if (calls == 2) assert(size == sizeof(struct aux));
-    else assert(size == nam_fast[calls - 3].bytes + COPY_PAD);
+    else assert(size == (unsigned)nam_fast[calls - 3].bytes + COPY_PAD);
     ++live;
     return calloc(1, size);
 }
