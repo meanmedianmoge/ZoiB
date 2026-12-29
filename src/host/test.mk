@@ -75,6 +75,7 @@ $(eval $(call host-test,sdmidi,../test/sdmidi.c $(TEST_SDMIDI)/service.c $(TEST_
 $(eval $(call host-test,asset,../test/asset.c,$(TEST_SD) -Ifirmware/lib,))
 $(eval $(call host-test,load_sd,../test/load_sd.c,$(TEST_SD),))
 $(eval $(call host-test,resume,../test/resume.c,$(TEST_SD),))
+$(eval $(call host-test,powf,../test/powf.c,$(TEST_NATIVE),))
 $(eval $(call host-test,patch_wires,../test/patch_wires.c,-std=c11 $(TEST_FW),))
 $(eval $(call host-test,patchmid,../test/patchmid.c $(LINK_SRC),$(TEST_NATIVE) -Ihost/libzoib/include,$(TEST_ZOIB) -lz))
 $(eval $(call host-test,patch_transfer,../test/patch_transfer.c $(LINK_SRC),$(TEST_NATIVE) -Ihost/libzoib/include,$(TEST_ZOIB) -lz))

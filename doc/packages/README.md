@@ -52,6 +52,7 @@ Experiments, Work in progress, but might not build, might not work, might eat yo
 
 ### System
 
+- [POWF](powf.md) — Cache repeated power calculations to reduce audio processing time.
 - [SRAM](sram.md) — Give module connections and audio buffers more fast memory.
 
 [Documentation](../README.md)
