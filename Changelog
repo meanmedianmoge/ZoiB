@@ -1,6 +1,7 @@
 
 # 2026-12-28: v2.5.1
 
+- Accept Euroburo fixed panel ports in the CLI and SDK when reading jack focus, parameters and cable endpoints. No pedal update is required.
 - Fix audio crackles during live editing on busy patches. Patch now gathers cables without masking audio interrupts or allocating a list node for each connection.
 - Let Librarian refresh the slot and DSP display without scanning the patch. PatchMid reads the counters directly.
 - Send knob and cable gain changes in one MIDI round trip. PatchMid checks the slot, graph revision, values and previous setting before writing.
