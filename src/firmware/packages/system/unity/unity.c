@@ -1,4 +1,4 @@
-/* Adapted from zevv/ZoiB b8b75e6 for the standalone C and ZPK v3 build. */
+/* Adapted from zevv/ZoiB b8b75e6 for the standalone C and ZPK v4 build. */
 #include "zoia.h"
 #include "zfix.h"
 #include "zpackage.h"
@@ -48,22 +48,5 @@ __asm__(
     "    P2.L = _fw_hook_audio_gain + 4; P2.H = _fw_hook_audio_gain + 4;\n"
     "    CC = R1 == 0; JUMP (P2);\n");
 
-zoib_result zoib_init(const void *previous)
-{
-    if (previous) return ZOIB_ENOTSUP;
-    volatile uint32_t *site = (volatile uint32_t *)fw_hook_audio_gain;
-    unsigned offset = (unsigned)unity_entry - (unsigned)site;
-    if ((offset & 1) || offset >= (1u << 24)) return ZOIB_EINVAL;
-    unsigned jump = (offset << 15) | 0xe200u | (offset >> 17);
-    unsigned mask;
-    __asm__ volatile("cli %0;" : "=d"(mask) :: "memory");
-    int stock = *site == 0xa0c30c01u; // CC = R1 == 0; R3 = [P0 + 12];
-    if (stock) {
-        *site = jump;
-        __asm__ volatile("ssync; flush [%0]; ssync; iflush [%0]; ssync; csync;"
-                         :: "a"((unsigned)site & ~31u) : "memory");
-    }
-    __asm__ volatile("sti %0;" :: "d"(mask) : "memory");
-    return stock ? ZOIB_OK : ZOIB_EGUARD;
-}
+ZHOOK_JUMP(fw_hook_audio_gain, unity_entry);
 #endif

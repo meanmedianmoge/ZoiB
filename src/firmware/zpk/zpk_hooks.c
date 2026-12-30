@@ -22,27 +22,20 @@ zoib_result zpk_plan_hooks(const uint8_t *fixups, const struct zoib_hooks *hooks
     uint32_t end = ZPK_CODE_START;
 
     for (unsigned i = 0; r != body; ++i, r += ZPK_HOOK_SIZE) {
-        if (zpk_word(r + 8) >= text) {
-            return ZOIB_EBADMSG;
-        }
-
         struct zoib_hook h;
         zoib_hook_at(hooks, i, &h);
-        uint32_t orig = zpk_word(r + 12);
-        unsigned span = 4 * h.words;
+        if (!zoib_hook_valid(&h, end)) return ZOIB_EBADMSG;
+        end = h.address + h.span;
+        if (zpk_literal(h.tag)) continue;
 
-        if (h.address < end || h.address > ZPK_CODE_END - span ||
-            !h.expected[0] || !h.replacement || h.replacement == h.expected[0]) {
-            return ZOIB_EBADMSG;
+        unsigned handler = zpk_word(r + 8);
+        if ((handler & 1) || handler >= text || text - handler < 2) return ZOIB_EBADMSG;
+        if (zpk_conditional(h.tag)) {
+            unsigned pred = h.tag - ZPK_JUMP_IF;
+            if ((pred & 1) || pred >= text || text - pred < 2) return ZOIB_EBADMSG;
         }
-        end = h.address + span;
-
-        if (orig == ZPK_NO_TRAMP) {
-            uint32_t expect = zpk_word(r + 4);
-            if (expect < ZPK_CODE_START || expect >= ZPK_CODE_END) {
-                return ZOIB_EBADMSG;
-            }
-        } else {
+        if (h.tag < ZPK_JUMP_IF) {
+            unsigned orig = h.tag;
             /* P1 = [P1]; P2 = imm7 (X). Only the signed immediate varies. */
             if ((h.expected[2] & 0xfc07ffff) != 0x6802ac09 || (orig & 1) || orig > text ||
                 text - orig < ZPK_TRAMP_SIZE || !trampoline(body + orig, h.address)) {
@@ -54,10 +47,13 @@ zoib_result zpk_plan_hooks(const uint8_t *fixups, const struct zoib_hooks *hooks
             unsigned limit = orig + ZPK_TRAMP_SIZE;
             for (const uint8_t *p = hooks->records; p != body; p += ZPK_HOOK_SIZE) {
                 unsigned entry = zpk_word(p + 8);
-                unsigned other = p < r ? zpk_word(p + 12) : ZPK_NO_TRAMP;
+                unsigned other = zpk_word(p + 12);
+                if (zpk_literal(other)) continue;
+                unsigned pred = other - ZPK_JUMP_IF;
 
                 if ((orig <= entry && entry < limit) ||
-                    (other < limit && (orig <= other || orig - other < ZPK_TRAMP_SIZE))) {
+                    (zpk_conditional(other) && orig <= pred && pred < limit) ||
+                    (p < r && other < limit && (orig <= other || orig - other < ZPK_TRAMP_SIZE))) {
                     return ZOIB_EBADMSG;
                 }
             }

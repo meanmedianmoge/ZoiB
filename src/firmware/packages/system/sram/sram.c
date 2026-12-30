@@ -22,11 +22,6 @@ ZOIB_QUALITY(ZOIB_UGLY);
 #define SRAM_JACK_BUFFERS 1
 #endif
 
-#define STOCK_HEAPS 6
-#define UNLINK 0x0000e801u /* bytes 01 e8 00 00 */
-#define KIND2 0x6010u      /* R0 = 0x2 (X) */
-#define KIND1 0x6008u      /* R0 = 0x1 (X) */
-
 /* The pre-SRAM fork checks two words before claiming the entire tail
  * for NAM. Keep that header outside the heap and mark the bank occupied
  * so installing an old NAM later cannot overwrite live heap metadata. */
@@ -108,21 +103,6 @@ static void irq_on(uint32_t mask)
     __asm__ volatile("ssync; sti %0;" : : "d"(mask) : "memory");
 }
 
-/* Call after a code store, with interrupts off. */
-static void sync_code(uint32_t addr)
-{
-    __asm__ volatile("ssync; iflush [%0]; ssync; csync;" : : "a"(addr & ~31u) : "memory");
-}
-
-static uint32_t jump_l(uint32_t site, uint32_t target)
-{
-    uint32_t d = target - site;
-    if ((target & 1) || (target >= site ? d >= (1u << 24) : d < -(1u << 24))) {
-        return 0;
-    }
-    return (d << 15) | 0xe200u | ((d >> 17) & 0xffu);
-}
-
 struct heap_use {
     uint32_t usable, live, largest;
 };
@@ -155,6 +135,30 @@ static struct heap_use heap_use(int index)
     return u;
 }
 
+ZMETRIC_VAR(applied, applied);
+ZMETRIC_VAR(spilled, spilled);
+
+/* Uninstalled ranges report index ~0u and zero usage. */
+static struct heap_use range_use(unsigned n)
+{
+    return ranges[n].index < 0 ? (struct heap_use){ 0, 0, 0 } : heap_use(ranges[n].index);
+}
+
+#define RANGE_METRICS(n) \
+    static uint32_t index##n(void) { return (uint32_t)ranges[n].index; } \
+    static uint32_t usable##n(void) { return range_use(n).usable; } \
+    static uint32_t live##n(void) { return range_use(n).live; } \
+    static uint32_t largest##n(void) { return range_use(n).largest; } \
+    ZMETRIC_FN(index##n, index##n); \
+    ZMETRIC_FN(usable##n, usable##n); \
+    ZMETRIC_FN(live##n, live##n); \
+    ZMETRIC_FN(largest##n, largest##n); \
+    ZMETRIC_VAR(served##n, ranges[n].served)
+
+RANGE_METRICS(0);
+RANGE_METRICS(1);
+ZOIB_ASSERT(RANGES == 2, sram_range_metrics);
+
 static zoib_result sram_request(uint8_t *p, unsigned length, unsigned *reply_length)
 {
     if (length != 1 || p[0] != ZSRAM_STATS) {
@@ -172,7 +176,7 @@ static zoib_result sram_request(uint8_t *p, unsigned length, unsigned *reply_len
     q = zput_le(q, lost, 4);
     for (unsigned i = 0; i < RANGES; ++i) {
         const struct range *r = &ranges[i];
-        struct heap_use u = r->index < 0 ? (struct heap_use){ 0, 0, 0 } : heap_use(r->index);
+        struct heap_use u = range_use(i);
         *q++ = (uint8_t)r->index;
         q = zput_le(q, u.usable, 4);
         q = zput_le(q, u.live, 4);
@@ -202,49 +206,35 @@ static uint32_t install_heaps(void)
     return done;
 }
 
-zoib_result zoib_init(const void *previous)
+/* Called under the final guard lock. The header is outside both heaps. */
+static int commit_heaps(void)
 {
-    if (previous) {
-        return ZOIB_ENOTSUP;
-    }
-    uint32_t hook = (uint32_t)fw_hook_heap_full;
-    volatile uint32_t *hook_word = (volatile uint32_t *)hook;
-    volatile uint16_t *kind = (volatile uint16_t *)fw_hook_jack_buffer_kind;
-    uint32_t branch = jump_l(hook, (uint32_t)sram_entry);
-    if (!branch) {
-        return ZOIB_EINVAL;
-    }
-
-    volatile uint32_t *bank = (volatile uint32_t *)FW_L1_B_FREE;
-    uint32_t mask = irq_off();
-    int held = bank[0] == NAM_MAGIC && bank[1] && bank[1] != SRAM_OWNER;
-    int stock = *hook_word == UNLINK && fw_heap_count == STOCK_HEAPS;
-    irq_on(mask);
-    if (!stock || (held && (SRAM_RANGES & 1u))) {
-        return ZOIB_EGUARD;
-    }
-    zoib_result rv = sram_midi->subscribe(ZSRAM_SERVICE, sram_request);
-    if (rv != ZOIB_OK) {
-        return rv;
-    }
-
-    mask = irq_off();
     uint32_t done = install_heaps();
+    if (!done) return 0;
     if (done & ZSRAM_RANGE(0)) {
+        volatile uint32_t *bank = (volatile uint32_t *)FW_L1_B_FREE;
         bank[0] = NAM_MAGIC;
         bank[1] = SRAM_OWNER;
     }
-    if (done) {
-        *hook_word = branch;
-        sync_code(hook);
-        done |= ZSRAM_HOOK;
-    }
-    if (done && SRAM_JACK_BUFFERS && *kind == KIND2) {
-        *kind = KIND1;
-        sync_code((uint32_t)kind);
-        done |= ZSRAM_JACK;
-    }
-    applied = done;
-    irq_on(mask);
-    return ZOIB_OK;
+    applied = done | ZSRAM_HOOK;
+#if SRAM_JACK_BUFFERS
+    if (*(volatile uint16_t *)fw_hook_jack_buffer_kind == FW_JACK_KIND_STOCK)
+        applied |= ZSRAM_JACK;
+#endif
+    return 1;
+}
+
+ZHOOK_JUMP_IF(fw_hook_heap_full, sram_entry, commit_heaps);
+#if SRAM_JACK_BUFFERS
+ZHOOK_TRY16(fw_hook_jack_buffer_kind, FW_JACK_KIND_STOCK, FW_JACK_KIND_FAST);
+#endif
+
+zoib_result zoib_init(const void *previous)
+{
+    if (previous) return ZOIB_ENOTSUP;
+    volatile uint32_t *bank = (volatile uint32_t *)FW_L1_B_FREE;
+    int held = bank[0] == NAM_MAGIC && bank[1] && bank[1] != SRAM_OWNER;
+    if (fw_heap_count != FW_STOCK_HEAPS || (held && (SRAM_RANGES & 1u)))
+        return ZOIB_EGUARD;
+    return sram_midi->subscribe(ZSRAM_SERVICE, sram_request);
 }

@@ -226,6 +226,18 @@ TEST other_magic_or_version_is_bad_message(void)
     PASS();
 }
 
+TEST metric_table_outside_the_image_is_bad_message(void)
+{
+    const uint32_t bad[][2] = { { TEXT + 2, 1 }, { 4, 0 }, { pkg.image - 12, 1 }, { TEXT, 0x10000000 } };
+    for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; ++i) {
+        build(&pkg, &plain);
+        put32(pkg.b + ZPK_METRICS_OFFSET, bad[i][0]);
+        rewrite(&pkg, ZPK_NMETRIC_OFFSET, bad[i][1]);
+        ASSERT_RC(ZOIB_EBADMSG, parse(pkg.size, pkg.size));
+    }
+    PASS();
+}
+
 TEST other_resident_is_wrong_resident(void)
 {
     struct zpk_geometry g;
@@ -506,6 +518,29 @@ TEST entries_outside_text_are_bad_message(void)
     PASS();
 }
 
+TEST metric_table_is_file_backed_data(void)
+{
+    static const struct spec wide = { .name = "METRIC", .provides = { { "FOO", 1, 3 } } };
+    const uint32_t good[] = { TEXT, TEXT + 4 }, bad[] = { 0, TEXT - 16, TEXT + 8 };
+    for (unsigned i = 0; i < 2; ++i) {
+        build(&pkg, &wide);
+        put32(pkg.b + ZPK_METRICS_OFFSET, good[i]);
+        rewrite(&pkg, ZPK_NMETRIC_OFFSET, 1);
+        ASSERT_RC(ZOIB_OK, load(&pkg));
+        struct zpk_retained view;
+        zpk_read_retained(pkg.b, &view);
+        ASSERT_EQ(good[i], view.metrics);
+        ASSERT_EQ(1u, view.nmetric);
+    }
+    for (unsigned i = 0; i < 3; ++i) {
+        build(&pkg, &wide);
+        put32(pkg.b + ZPK_METRICS_OFFSET, bad[i]);
+        rewrite(&pkg, ZPK_NMETRIC_OFFSET, 1);
+        ASSERT_RC(ZOIB_EBADMSG, load(&pkg));
+    }
+    PASS();
+}
+
 /* Hooks */
 
 static struct zoib_hooks hooked(void)
@@ -565,6 +600,100 @@ TEST hook_records_outside_the_rules_are_bad_message(void)
     twice.nhook = 2;
     build(&pkg, &twice);
     ASSERT_RC(ZOIB_EBADMSG, load(&pkg));
+    PASS();
+}
+
+TEST jump_and_pointer_share_one_guard_and_only_code_is_synced(void)
+{
+    const struct spec pair = { .name = "PAIR", .hooks = {
+        { CALL_SITE, 0x1234, HANDLER, ZPK_JUMP },
+        { FW_CALLBACK_SLOT, FW_CALLBACK_ORIG, HANDLER + 2, ZPK_POINTER } }, .nhook = 2 };
+    build(&pkg, &pair);
+    ASSERT_RC(ZOIB_OK, load(&pkg));
+    struct zoib_hooks h = hooked();
+    uint32_t slot = FW_CALLBACK_ORIG + 2;
+    h.host_callback = &slot;
+    stock_code[CALL_SITE / 4] = 0x1234;
+    fake_resident.syncs = 0;
+    ASSERT_RC(ZOIB_EGUARD, zoib_hooks_apply_locked(&h, fake_sync));
+    ASSERT_EQ(0u, fake_resident.syncs);
+    ASSERT_EQ(0x1234u, stock_code[CALL_SITE / 4]);
+    ASSERT_EQ(FW_CALLBACK_ORIG + 2u, slot);
+    slot = FW_CALLBACK_ORIG;
+    ASSERT_RC(ZOIB_OK, zoib_hooks_apply_locked(&h, fake_sync));
+    ASSERT_EQ(zoib_branch(ZOIB_JUMP, CALL_SITE, BASE + HANDLER), stock_code[CALL_SITE / 4]);
+    ASSERT_EQ(BASE + HANDLER + 2u, slot);
+    ASSERT_EQ(1u, fake_resident.syncs);
+    ASSERT_EQ(CALL_SITE, fake_resident.synced[0]);
+    ASSERT_EQ(4u, fake_resident.synced[1]);
+    PASS();
+}
+
+TEST instruction_width_and_optional_guards(void)
+{
+    struct spec words = { .name = "WORDS", .hooks = {
+        { CALL_SITE, 1, 0x87654321, ZPK_WORD32 },
+        { ENTRY_SITE + 2, 0x6010, 0x6008, ZPK_WORD16 } }, .nhook = 2 };
+    build(&pkg, &words);
+    ASSERT_RC(ZOIB_OK, load(&pkg));
+    struct zoib_hooks h = hooked();
+    stock_code[CALL_SITE / 4] = 1;
+    stock_code[ENTRY_SITE / 4] = 0x6011abcd;
+    ASSERT_RC(ZOIB_EGUARD, zoib_hooks_apply_locked(&h, fake_sync));
+    ASSERT_EQ(1u, stock_code[CALL_SITE / 4]);
+    fake_resident.syncs = 0;
+    stock_code[ENTRY_SITE / 4] = 0x6010abcd;
+    ASSERT_RC(ZOIB_OK, zoib_hooks_apply_locked(&h, fake_sync));
+    ASSERT_EQ(0x87654321u, stock_code[CALL_SITE / 4]);
+    ASSERT_EQ(0x6008abcdu, stock_code[ENTRY_SITE / 4]);
+    ASSERT_EQ(2u, fake_resident.syncs);
+    ASSERT_EQ(ENTRY_SITE + 2u, fake_resident.first_sync[0]);
+    ASSERT_EQ(2u, fake_resident.first_sync[1]);
+    ASSERT_EQ(CALL_SITE, fake_resident.synced[0]);
+    ASSERT_EQ(4u, fake_resident.synced[1]);
+    words.hooks[1][3] = ZPK_TRY16;
+    build(&pkg, &words);
+    ASSERT_RC(ZOIB_OK, load(&pkg));
+    h = hooked();
+    stock_code[CALL_SITE / 4] = 1;
+    stock_code[ENTRY_SITE / 4] = 0x6011abcd;
+    fake_resident.syncs = 0;
+    ASSERT_RC(ZOIB_OK, zoib_hooks_apply_locked(&h, fake_sync));
+    ASSERT_EQ(0x87654321u, stock_code[CALL_SITE / 4]);
+    ASSERT_EQ(0x6011abcdu, stock_code[ENTRY_SITE / 4]);
+    ASSERT_EQ(1u, fake_resident.syncs);
+    PASS();
+}
+
+TEST invalid_hook_extensions_are_rejected_before_copy(void)
+{
+    const uint32_t bad[][4] = {
+        { CALL_SITE, 1, TEXT, ZPK_JUMP }, { CALL_SITE, 1, 1, ZPK_JUMP },
+        { CALL_SITE, 1, HANDLER, ZPK_JUMP_IF + 1 }, { CALL_SITE, 1, HANDLER, ZPK_JUMP_IF + TEXT },
+        { CALL_SITE, 1, HANDLER, ZPK_TRY16 - 1 }, { CALL_SITE + 1, 1, 2, ZPK_WORD16 },
+        { CALL_SITE, 1, 0x10000, ZPK_TRY16 }, { CALL_SITE, 0x10000, 2, ZPK_WORD16 },
+        { CALL_SITE + 2, 1, 2, ZPK_WORD32 }, { CALL_SITE, 1, 1, ZPK_WORD32 },
+        { FW_CALLBACK_SLOT + 4, FW_CALLBACK_ORIG, HANDLER, ZPK_POINTER },
+        { FW_CALLBACK_SLOT, FW_CALLBACK_ORIG + 2, HANDLER, ZPK_POINTER },
+        { FW_CALLBACK_SLOT, FW_CALLBACK_ORIG, TEXT, ZPK_POINTER },
+        { FW_CALLBACK_SLOT, 1, 2, ZPK_WORD32 }, { CALL_SITE, FW_CALLBACK_ORIG, HANDLER, ZPK_POINTER },
+    };
+    struct spec s = with_call;
+    for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; ++i) {
+        memcpy(s.hooks[0], bad[i], sizeof bad[i]);
+        build(&pkg, &s);
+        ASSERT_RC(ZOIB_EBADMSG, load(&pkg));
+    }
+    s = with_entry;
+    s.nhook = 2;
+    s.hooks[1][0] = ENTRY_SITE + 12;
+    s.hooks[1][1] = 1;
+    s.hooks[1][2] = HANDLER;
+    s.hooks[1][3] = ZPK_JUMP_IF + TRAMPOLINE + 2;
+    build(&pkg, &s);
+    trampoline(&pkg, TRAMPOLINE, ENTRY_SITE);
+    ASSERT_RC(ZOIB_EBADMSG, load(&pkg));
+    ASSERT_EQ(0u, fake_resident.syncs);
     PASS();
 }
 
@@ -813,6 +942,100 @@ TEST guard_refusal_comes_before_init(void)
     PASS();
 }
 
+static unsigned commits;
+static int enable_jump;
+static int commit_jump(void)
+{
+    assert(fake_resident.masks == 1 && !fake_resident.published);
+    ++commits;
+    return enable_jump;
+}
+
+static zoib_result invalidate_guard(const void *previous)
+{
+    assert(!previous);
+    assert(!fake_resident.masks);
+    stock_code[ENTRY_SITE / 4] = 2;
+    return ZOIB_OK;
+}
+
+TEST conditional_commit_is_after_the_last_refusal(void)
+{
+    const struct spec s = { .name = "HEAP", .hooks = {
+        { CALL_SITE, 1, HANDLER, ZPK_JUMP_IF + HANDLER + 2 },
+        { ENTRY_SITE, 1, 3, ZPK_WORD32 } }, .nhook = 2 };
+    build(&pkg, &s);
+    ASSERT_RC(ZOIB_OK, load(&pkg));
+    struct zoib_hooks h = hooked();
+    h.host_commit = commit_jump;
+    struct zpk_contract c;
+    zpk_read_contract(pkg.b, &c);
+    const struct zoib_publication publication = { .id = 7 };
+    commits = 0;
+    stock_code[CALL_SITE / 4] = stock_code[ENTRY_SITE / 4] = 1;
+    ASSERT_RC(ZOIB_EGUARD, zoib_bind(&publication, &c, NULL, invalidate_guard, &h, NULL));
+    ASSERT_EQ(0u, fake_resident.masks);
+    ASSERT_EQ(0u, fake_resident.published);
+    ASSERT_EQ(0u, commits);
+    ASSERT_EQ(1u, stock_code[CALL_SITE / 4]);
+    for (unsigned i = 0; i < 2; ++i) {
+        enable_jump = i;
+        fake_resident.published = 0;
+        stock_code[ENTRY_SITE / 4] = 1;
+        ASSERT_RC(ZOIB_OK, zoib_bind(&publication, &c, NULL, NULL, &h, NULL));
+        ASSERT_EQ(i + 1, commits);
+        ASSERT_EQ(7u, fake_resident.published);
+        ASSERT_EQ(0u, fake_resident.masks);
+        ASSERT_EQ(i ? zoib_branch(ZOIB_JUMP, CALL_SITE, BASE + HANDLER) : 1u, stock_code[CALL_SITE / 4]);
+        ASSERT_EQ(3u, stock_code[ENTRY_SITE / 4]);
+    }
+    PASS();
+}
+
+static zoib_result locked_subscription(const void *previous)
+{
+    assert(!previous && fake_resident.masks == 1 && !fake_resident.published);
+    ++inits;
+    return init_result;
+}
+
+TEST jack_buffers_require_a_successful_heap_commit(void)
+{
+    const struct spec s = { .name = "SRAM", .hooks = {
+        { FW_SITE_JACK_BUFFER_KIND, FW_JACK_KIND_STOCK, FW_JACK_KIND_FAST, ZPK_TRY16 },
+        { FW_SITE_HEAP_FULL, 0xe801, HANDLER, ZPK_JUMP_IF + HANDLER + 2 } }, .nhook = 2 };
+    build(&pkg, &s);
+    ASSERT_RC(ZOIB_OK, load(&pkg));
+    struct zoib_hooks h = hooked();
+    h.host_commit = commit_jump;
+    struct zpk_contract c;
+    zpk_read_contract(pkg.b, &c);
+    const struct zoib_publication publication = { .id = 7 };
+    uint32_t *heap = &stock_code[FW_SITE_HEAP_FULL / 4];
+    uint32_t *jack = &stock_code[FW_SITE_JACK_BUFFER_KIND / 4];
+    *jack = (FW_JACK_KIND_STOCK << 16) | 0x1234;
+    *heap = 0;
+    commits = inits = 0;
+    ASSERT_RC(ZOIB_EGUARD, zoib_bind(&publication, &c, NULL, locked_subscription, &h, NULL));
+    ASSERT_EQ(0, inits);
+    *heap = 0xe801;
+    init_result = ZOIB_EBUSY;
+    ASSERT_RC(ZOIB_EBUSY, zoib_bind(&publication, &c, NULL, locked_subscription, &h, NULL));
+    ASSERT_EQ(0u, commits);
+    ASSERT_EQ(0u, fake_resident.published);
+    init_result = ZOIB_OK;
+    for (int i = 0; i < 2; ++i) {
+        fake_resident.published = 0;
+        enable_jump = i;
+        ASSERT_RC(ZOIB_OK, zoib_bind(&publication, &c, NULL, locked_subscription, &h, NULL));
+        ASSERT_EQ(i ? zoib_branch(ZOIB_JUMP, FW_SITE_HEAP_FULL, BASE + HANDLER) : 0xe801u, *heap);
+        ASSERT_EQ(((i ? FW_JACK_KIND_FAST : FW_JACK_KIND_STOCK) << 16) | 0x1234u, *jack);
+        ASSERT_EQ(7u, fake_resident.published);
+        ASSERT_EQ(0u, fake_resident.masks);
+    }
+    PASS();
+}
+
 TEST init_refusal_keeps_its_result_or_is_invalid(void)
 {
     fake_resident_provide("FOO", 1, 1, foo_table);
@@ -835,6 +1058,7 @@ SUITE(discovery)
     SET_SETUP(setup, NULL);
     RUN_TEST(built_package_parses);
     RUN_TEST(other_magic_or_version_is_bad_message);
+    RUN_TEST(metric_table_outside_the_image_is_bad_message);
     RUN_TEST(other_resident_is_wrong_resident);
     RUN_TEST(size_other_than_the_file_is_bad_message);
     RUN_TEST(prefix_shorter_than_header_or_contract_is_bad_message);
@@ -861,14 +1085,18 @@ SUITE(loading)
     RUN_TEST(export_slots_need_a_relocation_each);
     RUN_TEST(imports_inside_the_file_are_bad_message);
     RUN_TEST(entries_outside_text_are_bad_message);
+    RUN_TEST(metric_table_is_file_backed_data);
 }
 
 SUITE(hooks)
 {
     SET_SETUP(setup, NULL);
     RUN_TEST(call_hook_replaces_the_stock_call);
+    RUN_TEST(instruction_width_and_optional_guards);
     RUN_TEST(hook_guard_mismatch_writes_nothing);
+    RUN_TEST(invalid_hook_extensions_are_rejected_before_copy);
     RUN_TEST(hook_records_outside_the_rules_are_bad_message);
+    RUN_TEST(jump_and_pointer_share_one_guard_and_only_code_is_synced);
     RUN_TEST(entry_hook_jumps_through_a_checked_trampoline);
     RUN_TEST(entry_hook_without_its_trampoline_is_bad_message);
     RUN_TEST(relocation_inside_a_trampoline_is_bad_message);
@@ -896,6 +1124,8 @@ SUITE(binding)
     RUN_TEST(bind_to_provider_with_other_abi_is_abi_error);
     RUN_TEST(bind_of_an_active_export_is_refused);
     RUN_TEST(guard_refusal_comes_before_init);
+    RUN_TEST(conditional_commit_is_after_the_last_refusal);
+    RUN_TEST(jack_buffers_require_a_successful_heap_commit);
     RUN_TEST(init_refusal_keeps_its_result_or_is_invalid);
 }
 

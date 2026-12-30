@@ -1,4 +1,4 @@
-"""Check ZPK v3 layout agreement and read Python-built bytes with the public SDK."""
+"""Check ZPK v4 layout agreement and read Python-built bytes with the public SDK."""
 import ctypes as c
 from pathlib import Path
 import struct
@@ -28,7 +28,7 @@ class Layout(unittest.TestCase):
             zpk.validate_layout()
 
     def test_same_size_reordered_contract(self):
-        with patch.object(zpk, 'CONTRACT', struct.Struct('<I8sI')), self.assertRaisesRegex(ValueError, 'KIND'):
+        with patch.object(zpk, 'CONTRACT', struct.Struct('<I8sIII')), self.assertRaisesRegex(ValueError, 'KIND'):
             zpk.validate_layout()
 
     def test_interface_with_packed_counts_is_rejected(self):
@@ -36,7 +36,7 @@ class Layout(unittest.TestCase):
             zpk.validate_layout()
 
     def test_wrong_byte_order(self):
-        with patch.object(zpk, 'CONTRACT', struct.Struct('>8sII')), self.assertRaisesRegex(ValueError, 'layout'):
+        with patch.object(zpk, 'CONTRACT', struct.Struct('>8sIIII')), self.assertRaisesRegex(ValueError, 'layout'):
             zpk.validate_layout()
 
 
@@ -55,10 +55,10 @@ def fixture():
     # all eight bytes. The SDK must terminate them when producing Info.
     constants = wire.C
     body = bytes(32)
-    tail = (wire.CONTRACT.pack(b'abcdefgh', 0, 2) + wire.INTERFACE.pack(b'SCHED', 1, 3) +
+    tail = (wire.CONTRACT.pack(b'abcdefgh', 0, 2, 0, 0) + wire.INTERFACE.pack(b'SCHED', 1, 3) +
             wire.RECORD.pack(constants['TEXT'], 0, len(body)) +
             wire.RECORD.pack(constants['DATA'], len(body), 4) + body)
-    header = wire.HEADER.pack(constants['MAGIC'], 3, wire.HEADER.size + len(tail), len(body) + 4,
+    header = wire.HEADER.pack(constants['MAGIC'], 4, wire.HEADER.size + len(tail), len(body) + 4,
                               bytes(range(16)), 0, 2, 0, 0, b'TRANSPRT', 3, 0, 1)
     raw = bytearray(header + tail)
     struct.pack_into('<I', raw, constants['SUM_OFFSET'], wire.checksum(raw))
@@ -81,6 +81,39 @@ class SDK(unittest.TestCase):
         self.assertEqual(bytes(info.build_id), meta.build_id)
         self.assertEqual((info.size, info.image_size, info.checksum, info.crc, info.fixups, info.hooks),
                          (meta.size, meta.image_size, meta.checksum, zlib.crc32(raw), meta.nfix, meta.nhook))
+
+    def test_v3_and_invalid_metric_extents_are_refused_with_valid_checksums(self):
+        for version, offset, count in ((3, 0, 0), (4, 32, 0), (4, 2, 1),
+                                       (4, 32, 1), (4, 4, 0xffffffff)):
+            with self.subTest(version=version, offset=offset, count=count):
+                raw = fixture()
+                struct.pack_into('<I', raw, 4, version)
+                struct.pack_into('<II', raw, 80, offset, count)
+                struct.pack_into('<I', raw, 32, wire.checksum(raw))
+                with self.assertRaises(ValueError):
+                    wire.parse_package(bytes(raw), bytes(range(16)))
+                self.assertNotEqual(self.inspect(raw)[0], 0)
+
+    def test_package_metrics_are_file_backed_and_relocated(self):
+        raw = fixture()
+        meta = wire.parse_metadata(raw, len(raw), bytes(range(16)))
+        raw[meta.body_offset:] = bytes(32) + wire.METRIC.pack(b'hits', 0x11, 1, 1, 0, 0)
+        struct.pack_into('<I', raw, meta.records_offset + wire.RECORD.size + 8, 24)
+        struct.pack_into('<II', raw, 80, 32, 1)
+        raw[meta.body_offset:meta.body_offset] = wire.RECORD.pack(wire.C['ABS32'], 44, 48)
+        struct.pack_into('<II', raw, 8, len(raw), 56)
+        struct.pack_into('<I', raw, 40, 1)
+        struct.pack_into('<I', raw, 32, wire.checksum(raw))
+        pkg = wire.parse_package(bytes(raw), bytes(range(16)))
+        self.assertEqual(pkg.metrics, (wire.Metric('hits', 1, 1, 48),))
+        self.assertEqual(self.inspect(raw)[0], 0)
+        for at, value in ((80, 16), (80, 36), (pkg.metadata.body_offset + 40, 0),
+                          (meta.body_offset + 4, 40)):
+            broken = raw.copy()
+            struct.pack_into('<I', broken, at, value)
+            struct.pack_into('<I', broken, 32, wire.checksum(broken))
+            with self.assertRaises(ValueError):
+                wire.parse_package(bytes(broken), bytes(range(16)))
 
     def test_corruption_and_truncation_are_rejected(self):
         raw = fixture()

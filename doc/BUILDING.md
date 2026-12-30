@@ -80,6 +80,27 @@ The packager checks both Mach-O executable headers and preserves the
 binary and its execute permissions. Omitting `MACOS_CLI` leaves the Mac
 binary out even if an earlier build exists in `out/`.
 
+## ZPK v4 packages
+
+Use the same build for `boot.zbx` and all packages. The 64-byte header and
+24-byte contract precede the interface records. Bytes 80 and 84 hold the
+image offset and count of 16-byte metrics in file-backed DATA. Both fields
+are zero when absent. Interface ABI 3 and host ABI 5 are unchanged. The
+published 2.5.1 SDK reads v3, so rebuild the host SDK for v4 installs.
+
+The build checks stock firmware, allowed sites, widths, original instructions
+and local handlers. The loader validates hook records before relocation and
+checks live guards again under the IRQ mask before committing. Direct jumps
+use firmware-specific guards. Pointer hooks can redirect only the designated
+DSP callback. Required mismatches reject the whole plan. Optional halfword
+writes skip changed instructions. The SRAM heap decision runs before the
+optional jack write. POWF and SRAM subscribe to MIDI under the final lock
+after all required guards pass. Their init routines must remain bounded.
+
+This C port draws on [zevv's v4 format](https://github.com/zevv/ZoiB/commit/5c09563)
+and [expanded hooks](https://github.com/zevv/ZoiB/commit/b1c9816). Package code
+runs with firmware privileges. Use only trusted packages built for this fork.
+
 ## Automated tests
 
 Run the host tests on Linux with GCC, GNU Make, Python 3 and the zlib development headers.

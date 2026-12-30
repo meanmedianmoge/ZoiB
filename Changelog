@@ -1,3 +1,11 @@
+# Unreleased: v2.6.0
+
+- Upgrade the SD loader, SDK and packages to ZPK v4. Replace boot.zbx and all installed ZPKs together. The resident 5.41 image is unchanged.
+- Validate jump, pointer and instruction hooks centrally for SRAM, POWF and UNITY. Keep the NAM ownership check and require a working fast heap before redirecting jack buffers.
+- Add optional experimental UNITY for audio cables at exactly 0 dB.
+- Keep the existing metrics API, NAM and IR Room CV outputs, SDMIDI v2 and recent patch recall. Add single-file deletion with zoib sd rm and zoib_sd_remove().
+- Assign I/Q FID 15 and Slope Filter FID 17. Recreate affected test patches.
+- Extend package, catalogue and SD regression tests.
 
 # 2026-12-29: v2.5.1
 

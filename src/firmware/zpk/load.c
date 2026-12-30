@@ -29,6 +29,8 @@ void zpk_read_retained(const void *file, struct zpk_retained *out)
     out->image_size = zpk_word(h + ZPK_IMAGE_SIZE_OFFSET);
     out->checksum = zpk_word(h + ZPK_SUM_OFFSET);
     out->nhook = zpk_word(h + ZPK_NHOOK_OFFSET);
+    out->metrics = zpk_word(h + ZPK_METRICS_OFFSET);
+    out->nmetric = zpk_word(h + ZPK_NMETRIC_OFFSET);
     out->init = zpk_word(h + ZPK_INIT_OFFSET);
     out->retire = zpk_word(h + ZPK_RETIRE_OFFSET);
     out->provides = zpk_u16(h + ZPK_PROVIDES_OFFSET);
@@ -187,6 +189,12 @@ zoib_result zpk_load(const void *src, unsigned len, const uint8_t build_id[ZPK_B
         if ((imports & 3) || backed > imports) {
             return ZOIB_EBADMSG;
         }
+    }
+
+    unsigned metrics = zpk_word(h + ZPK_METRICS_OFFSET);
+    unsigned nmetric = zpk_word(h + ZPK_NMETRIC_OFFSET);
+    if (nmetric && (metrics < data || metrics > backed || nmetric > (backed - metrics) / ZPK_METRIC)) {
+        return ZOIB_EBADMSG;
     }
 
     const uint8_t *fixups = r;

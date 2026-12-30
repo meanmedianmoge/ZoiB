@@ -1,7 +1,8 @@
-"""ZPK v3 wire format and build-time validation."""
+"""ZPK v4 wire format and build-time validation."""
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import IntEnum
 from typing import NamedTuple
 import re
 import struct
@@ -9,29 +10,37 @@ import zlib
 
 import base
 
-C = dict(MAGIC=0x024b505a, VERSION=3, INTERFACES_ABI=3,
-         HOOK_SIZE=16, NO_TRAMP=0xffffffff,
-         CONTRACT_HEADER=80, INTERFACE_SIZE=12, HEADER=64,
-         NAME_SIZE=8, KIND_SIZE=8, RECORD=12,
+C = dict(MAGIC=0x024b505a, VERSION=4, INTERFACES_ABI=3,
+         HOOK_SIZE=16, NO_TRAMP=0xffffffff, JUMP=0xfffffffe, POINTER=0xfffffffd,
+         WORD32=0xfffffffc, WORD16=0xfffffffb, TRY16=0xfffffffa, JUMP_IF=0x80000000,
+         CONTRACT_HEADER=88, INTERFACE_SIZE=12, HEADER=64,
+         NAME_SIZE=8, KIND_SIZE=8, RECORD=12, METRIC=16,
          ALIGN=32, TEXT=1, DATA=2, ABS32=1, LUIMM16=2,
          HUIMM16=3, TRAMP_SIZE=18,
          MAGIC_OFFSET=0, VERSION_OFFSET=4, SIZE_OFFSET=8, IMAGE_SIZE_OFFSET=12,
          BUILD_OFFSET=16, BUILD_SIZE=16, SUM_OFFSET=32, NBLOCK_OFFSET=36,
          NFIX_OFFSET=40, NHOOK_OFFSET=44, NAME_OFFSET=48, ABI_OFFSET=56,
          PROVIDES_OFFSET=60, REQUIRES_OFFSET=62,
-         KIND_OFFSET=64, INIT_OFFSET=72, RETIRE_OFFSET=76)
+         KIND_OFFSET=64, INIT_OFFSET=72, RETIRE_OFFSET=76,
+         METRICS_OFFSET=80, NMETRIC_OFFSET=84)
 # The package arena ends at the start of ZBX (firmware/boot/zoib.h and firmware/boot/stage1.h).
 SD_BASE, SD_LOAD_MIN, SD_END = 0xff0000, 0xef0000, 0x1000000
 ARENA_BYTES = SD_BASE - SD_LOAD_MIN
 _U32_MAX = 0xffffffff
 HEADER = struct.Struct('<4I16s4I8sI2H')
 DEP = struct.Struct('<8s')
-CONTRACT = struct.Struct('<8sII')
+CONTRACT = struct.Struct('<8sIIII')
 # The fields of HEADER, then of CONTRACT, in wire order. C holds their offsets.
 FIELDS = ('MAGIC', 'VERSION', 'SIZE', 'IMAGE_SIZE', 'BUILD', 'SUM', 'NBLOCK', 'NFIX',
-          'NHOOK', 'NAME', 'ABI', 'PROVIDES', 'REQUIRES', 'KIND', 'INIT', 'RETIRE')
+          'NHOOK', 'NAME', 'ABI', 'PROVIDES', 'REQUIRES', 'KIND', 'INIT', 'RETIRE',
+          'METRICS', 'NMETRIC')
 INTERFACE = struct.Struct('<8sHH')
 RECORD = struct.Struct('<3I')
+# struct zmetric: name, format, scope, form, spare, target.
+METRIC = struct.Struct('<8s4BI')
+METRIC_VERSION, METRIC_UINT32 = 1, 1
+PACKAGE_SCOPE, INSTANCE_SCOPE = 1, 2
+VARIABLE_FORM, FUNCTION_FORM = 1, 2
 HOOK = struct.Struct('<4I')
 STACK_LOADS = struct.pack('<2I', *base.ENTRY_WORDS)
 
@@ -98,6 +107,8 @@ class Metadata:
     nhook: int
     init: int | None = None
     retire: int | None = None
+    metrics: int = 0
+    nmetric: int = 0
 
     @property
     def records_offset(self):
@@ -137,12 +148,15 @@ def parse_metadata(prefix: bytes, total: int, build_id: bytes | None) -> Metadat
         raise ValueError('truncated ZPK hook records')
     if remaining - HOOK.size * active > loaded:
         raise ValueError('invalid ZPK file-backed image size')
-    label, init, retire = CONTRACT.unpack_from(prefix, HEADER.size)
+    label, init, retire, metrics, nmetric = CONTRACT.unpack_from(prefix, HEADER.size)
+    if (nmetric and (metrics & 3 or metrics + METRIC.size * nmetric > loaded)) or (not nmetric and metrics):
+        raise ValueError('invalid ZPK metric table extent')
     ids = tuple(Interface(wire_name(n), v, slots) for n, v, slots in
                 INTERFACE.iter_unpack(prefix[C['CONTRACT_HEADER']:records]))
     manifest = InterfaceManifest(wire_name(name), label.rstrip(b'\0').decode('ascii'), ids[:nprov], ids[nprov:])
     return Metadata(manifest, build, abi, total, loaded, adler, blocks, fixes, active,
-                    None if init == 0xffffffff else init, None if retire == 0xffffffff else retire)
+                    None if init == 0xffffffff else init, None if retire == 0xffffffff else retire,
+                    metrics, nmetric)
 
 
 def align(n):
@@ -164,15 +178,50 @@ def checksum(raw):
     return zlib.adler32(raw[pos + 4:], zlib.adler32(raw[:pos]))
 
 
+class HookKind(IntEnum):
+    # Linked declaration kinds. On the wire, ENTRY and JUMP_IF carry offsets.
+    CALL = 1
+    ENTRY = 3
+    JUMP = 4
+    POINTER = 5
+    WORD32 = 6
+    WORD16 = 7
+    TRY16 = 8
+    JUMP_IF = 9
+
+    @property
+    def literal(self):
+        return self in (HookKind.WORD32, HookKind.WORD16, HookKind.TRY16)
+
+
+_FIXED_HOOKS = {C[k.name]: k for k in (HookKind.JUMP, HookKind.POINTER, HookKind.WORD32,
+                                       HookKind.WORD16, HookKind.TRY16)}
+_FIXED_HOOKS[C['NO_TRAMP']] = HookKind.CALL
+
+
 class Hook(NamedTuple):
     site: int
-    expected: int  # original CALL destination or third ENTRY guard word
-    target: int
-    trampoline: int
+    expected: int
+    target: int  # local TEXT offset or a literal replacement
+    trampoline: int  # ENTRY trampoline offset or reserved tag
 
     @property
     def is_entry(self):
-        return self.trampoline != C['NO_TRAMP']
+        return self.trampoline < C['JUMP_IF']
+
+    @property
+    def kind(self) -> HookKind:
+        if self.is_entry:
+            return HookKind.ENTRY
+        return _FIXED_HOOKS.get(self.trampoline, HookKind.JUMP_IF)
+
+    @property
+    def handlers(self):
+        if self.kind.literal:
+            return ()
+        if self.kind == HookKind.JUMP_IF:
+            return self.target, self.trampoline - C['JUMP_IF']
+        return (self.target,)
 
 
 def trampoline(site):
@@ -187,6 +236,52 @@ class Package:
     fixups: tuple[tuple[int, int, int], ...]
     data_offset: int
     hooks: tuple[Hook, ...]
+    metrics: tuple['Metric', ...] = ()
+
+
+class Metric(NamedTuple):
+    name: str
+    scope: int
+    form: int
+    word: int  # image offset of a relocated target, else the stored value
+
+
+def parse_metrics(stored: bytes, meta: Metadata, fixups, text: int, data: int) -> tuple[Metric, ...]:
+    """Only local pointers need relocation, not stock addresses or state offsets."""
+    start, end = meta.metrics, meta.metrics + METRIC.size * meta.nmetric
+    if meta.nmetric and (start < data or end > len(stored)):
+        raise ValueError('ZPK metric table outside file-backed DATA')
+    targets = {place: target for kind, place, target in fixups if start <= place < end}
+    if any(kind != C['ABS32'] or (place - start) % METRIC.size != METRIC.size - 4
+           for kind, place, _ in fixups if start <= place < end):
+        raise ValueError('ZPK metric table relocation outside a record pointer')
+    found = []
+    for at in range(start, end, METRIC.size):
+        raw, fmt, scope, form, spare, word = METRIC.unpack_from(stored, at)
+        name = raw.rstrip(b'\0')
+        if (re.fullmatch(rb'[A-Za-z0-9_]{1,8}', name) is None or raw[len(name):].strip(b'\0')):
+            raise ValueError(f'invalid metric name {raw!r}')
+        label = name.decode('ascii')
+        target = targets.get(at + METRIC.size - 4)
+        if fmt != METRIC_VERSION | METRIC_UINT32 << 4 or spare:
+            raise ValueError(f'metric {label}: unknown version or type')
+        if scope not in (PACKAGE_SCOPE, INSTANCE_SCOPE) or form not in (VARIABLE_FORM, FUNCTION_FORM):
+            raise ValueError(f'metric {label}: invalid scope or form')
+        if form == FUNCTION_FORM:
+            if target is None or target & 1 or not fits(target, 2, 0, text):
+                raise ValueError(f'metric {label}: function outside TEXT')
+        elif scope == INSTANCE_SCOPE:
+            if target is not None or word & 3:
+                raise ValueError(f'metric {label}: invalid state offset')
+        elif target is not None:
+            if target & 3 or not fits(target, 4, data, meta.image_size - data):
+                raise ValueError(f'metric {label}: variable outside DATA')
+        elif not word or word & 3 or SD_LOAD_MIN <= word < SD_END:
+            raise ValueError(f'metric {label}: invalid absolute address')
+        if any(m.name == label for m in found):
+            raise ValueError(f'duplicate metric {label}')
+        found.append(Metric(label, scope, form, word if target is None else target))
+    return tuple(found)
 
 
 def check_base(at: int, size: int) -> None:
@@ -237,19 +332,33 @@ def parse_package(raw: bytes, bid: bytes) -> Package:
     plans = tuple(Hook(*r) for r in HOOK.iter_unpack(raw[hooks:meta.body_offset]))
     end = base.layout.CODE_START
     for h in plans:
-        span = 12 if h.is_entry else 4
-        if (h.site < end or h.site & 3 or h.site + span > base.layout.CODE_END
-                or h.target & 1 or not fits(h.target, 2, 0, text)):
+        half = h.kind in (HookKind.WORD16, HookKind.TRY16)
+        span = 12 if h.is_entry else 2 if half else 4
+        if (h.site < end or h.site % (2 if half else 4)
+                or any(t & 1 or not fits(t, 2, 0, text) for t in h.handlers)):
             raise ValueError('invalid ZPK hook site or target')
         end = h.site + span
+        if h.kind == HookKind.POINTER:
+            if (h.site, h.expected) != tuple(base.FIRMWARE[k] for k in base.layout.CALLBACK):
+                raise ValueError('invalid ZPK callback slot or target')
+            continue
+        if end > base.layout.CODE_END:
+            raise ValueError('ZPK hook outside firmware code')
+        if h.kind.literal:
+            if h.target == h.expected or (half and (h.target | h.expected) > 0xffff):
+                raise ValueError('invalid ZPK instruction replacement')
+            continue
         if h.is_entry:
             orig = h.trampoline
             if (h.expected & 0xfc07ffff != 0x6802ac09 or orig & 1 or not fits(orig, n, 0, text)
                     or stored[orig:orig + n] != trampoline(h.site)
-                    or any(orig <= other.target < orig + n for other in plans)
+                    or any(orig <= t < orig + n for other in plans for t in other.handlers)
                     or any(abs(orig - other) < n for other in trampolines)):
                 raise ValueError('invalid ZPK ENTRY guard or trampoline')
             trampolines.append(orig)
+        elif h.kind != HookKind.CALL:
+            if not h.expected:
+                raise ValueError('missing ZPK jump guard')
         elif h.expected & 1 or not base.layout.CODE_START <= h.expected < base.layout.CODE_END:
             raise ValueError('invalid ZPK CALL destination')
 
@@ -281,4 +390,5 @@ def parse_package(raw: bytes, bid: bytes) -> Package:
                  and fits(target, 2, 0, text)}
     if (manifest.provides and table_end > len(stored)) or any(p not in callbacks for p in range(data, table_end, 4)):
         raise ValueError('invalid ZPK interface table')
-    return Package(raw, meta, fixups, data, plans)
+    metrics = parse_metrics(stored, meta, fixups, text, data)
+    return Package(raw, meta, fixups, data, plans, metrics)

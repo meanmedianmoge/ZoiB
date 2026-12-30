@@ -25,8 +25,8 @@ truncation and saturation order when several sources share a destination.
 CV connections are unaffected.
 
 Adapted from [zevv’s original UNITY package](https://github.com/zevv/ZoiB/commit/b8b75e680ccfefa32f83c1e6d91cd2a68f0d395b)
-for ZoiB’s existing ZPK v3 loader. It checks the mixer instructions before
-installing the jump and refuses live replacement.
+using the ZPK v4 guarded jump. The loader checks the mixer instructions
+before installing the jump and refuses live replacement.
 
 ## Euroburo measurements
 

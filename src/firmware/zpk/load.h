@@ -23,6 +23,7 @@ struct zpk_retained {
     const struct zpk_name *name;
     const struct zpk_kind *kind;
     const uint8_t *interfaces;
+    unsigned metrics, nmetric; /* v4 descriptor offset and count */
     unsigned body_offset, image_size, data_offset, checksum, nhook, init, retire, provides, requires;
 };
 

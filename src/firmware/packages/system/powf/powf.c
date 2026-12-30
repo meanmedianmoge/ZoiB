@@ -14,7 +14,6 @@
 ZOIB_QUALITY(ZOIB_UGLY);
 
 #define SLOTS 64
-#define LINK_30 0x000ce800u /* bytes 00 e8 0c 00: LINK 0x30 */
 
 ZOIB_ASSERT(ZPOWF_REPLY <= ZL_MAX_PAYLOAD, powf_stats_fit);
 
@@ -105,20 +104,6 @@ static void irq_on(uint32_t mask)
     __asm__ volatile("ssync; sti %0;" : : "d"(mask) : "memory");
 }
 
-/* Call after a store to SDRAM code, with interrupts off. */
-static void sync_code(uint32_t addr)
-{
-    __asm__ volatile("ssync; flush [%0]; ssync; iflush [%0]; ssync; csync;" : : "a"(addr & ~31u) : "memory");
-}
-
-static uint32_t jump_l(uint32_t site, uint32_t target)
-{
-    uint32_t d = target - site;
-    if ((target & 1) || (target >= site ? d >= (1u << 24) : d < -(1u << 24))) {
-        return 0;
-    }
-    return (d << 15) | 0xe200u | ((d >> 17) & 0xffu);
-}
 #endif
 
 static zoib_result powf_request(uint8_t *p, unsigned length, unsigned *reply_length)
@@ -139,36 +124,19 @@ static zoib_result powf_request(uint8_t *p, unsigned length, unsigned *reply_len
 }
 
 #ifndef ZOIB_HOST
+ZMETRIC_VAR(blocks, cache.blocks);
+ZMETRIC_VAR(hits, cache.hits);
+ZMETRIC_VAR(misses, cache.misses);
+ZMETRIC_VAR(overflow, cache.overflows);
+ZMETRIC_VAR(bypass, cache.bypass);
+
+ZHOOK_JUMP(fw_powf, powf_entry);
+ZHOOK_POINTER(fw_dsp_extra, fw_dsp_twi_raise, powf_block);
+
 zoib_result zoib_init(const void *previous)
 {
-    if (previous) {
-        return ZOIB_ENOTSUP;
-    }
-    uint32_t site = (uint32_t)fw_powf;
-    volatile uint32_t *entry = (volatile uint32_t *)site;
-    uint32_t branch = jump_l(site, (uint32_t)powf_entry);
-    if (!branch) {
-        return ZOIB_EINVAL;
-    }
-
-    uint32_t mask = irq_off();
-    int stock = *entry == LINK_30 && fw_dsp_extra == fw_dsp_twi_raise;
-    irq_on(mask);
-    if (!stock) {
-        return ZOIB_EGUARD;
-    }
-    zoib_result rv = powf_midi->subscribe(ZPOWF_SERVICE, powf_request);
-    if (rv != ZOIB_OK) {
-        return rv;
-    }
-
-    /* The cursor reset goes in first, so the first hooked call finds it. */
-    mask = irq_off();
+    if (previous) return ZOIB_ENOTSUP;
     powf_next = fw_dsp_twi_raise;
-    fw_dsp_extra = powf_block;
-    *entry = branch;
-    sync_code(site);
-    irq_on(mask);
-    return ZOIB_OK;
+    return powf_midi->subscribe(ZPOWF_SERVICE, powf_request);
 }
 #endif

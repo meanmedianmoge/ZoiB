@@ -1,7 +1,10 @@
 # Package metrics
 
-Use the new CLI with MONITOR and the existing ZoiB 2.5.1 packages.
-No firmware update or patch rewiring is required.
+The CLI and `zoib_metrics()` use the same MIDI services on 2.5.1 and 2.6.0.
+Keep each pedal's loader and packages together. Reading metrics requires
+no package upgrades. ZPK v4 adds POWF and SRAM counter descriptors, while
+the SDK continues to read the existing statistics services and NAM/IR CV
+outputs. No patch rewiring is required.
 
     zoib metrics
     zoib metrics powf

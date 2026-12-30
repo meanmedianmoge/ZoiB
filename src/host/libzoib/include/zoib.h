@@ -135,7 +135,9 @@ ZOIB_API zoib_result zoib_packages(zoib_session *, zoib_package_fn, void *);
 struct zoib_blob { const uint8_t *bytes; size_t size; };
 enum zoib_action { ZOIB_UNCHANGED, ZOIB_LOADED, ZOIB_REPLACED };
 struct zoib_install_item { enum zoib_action action; struct zoib_live_package package; };
-/* Offline metadata and checksum check. Doesn't try to place or run it. */
+/* Offline metadata and checksum check for ZPK v4. Host ABI 5 is unchanged.
+ * A matching resident ID alone does not establish SD loader compatibility.
+ * Use boot.zbx and packages from the same build. */
 ZOIB_API zoib_result zoib_pkg_info(const struct zoib_blob *, struct zoib_package_info *);
 
 /* Install in RAM, not on the card. Load dependencies first. A matching
