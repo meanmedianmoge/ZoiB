@@ -86,9 +86,19 @@ static const char notes[] =
     "reply timeout of at most 0.5 s. Transfers are limited to 16 MiB.\n"
     "After an idle card change, check that the pedal has mounted the card.\n"
     "Keep it inserted and stay out of the SD menu during transfers.";
+
+static zoib_result remove_file(struct device *d, const struct invocation *cmd)
+{
+    const struct sd_args *args = cmd->local;
+    return zoib_sd_remove(d->sd, args->name);
+}
+
 static const struct command children[] = {
     { .name = "ls", .connected = list, .summary = "filenames and sizes", .detail = notes },
     { .name = "stat", .connected = info, .summary = "file size", .detail = notes,
+      .operands = (const struct operand[]){ { "<name>", .parse = name }, {0} } },
+    { .name = "rm", .connected = remove_file, .detail = notes,
+      .summary = "permanently delete one file from /ZOIB/",
       .operands = (const struct operand[]){ { "<name>", .parse = name }, {0} } },
     { .name = "get", .connected = get, .summary = "copy an SD file to a new local file", .detail = notes,
       .operands = (const struct operand[]){ { "<name>", .parse = name }, { .name = "<file>" }, {0} } },

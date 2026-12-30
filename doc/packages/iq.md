@@ -17,8 +17,9 @@ the same frequency, with the second sine lagging the first by a quarter
 cycle. Subtract the products for the upper sideband or add them for
 the lower sideband.
 
-This fork assigns I/Q function ID 17 (patch type 273). Function ID 15
-belongs to Slope Filter. Use this fork's iq.zpk when sharing patches.
+I/Q uses function ID 15 (patch type 271), matching zevv's I/Q. Earlier
+ZoiB builds used 17. Older patches using the previous ID can load the wrong
+module. Update both packages together and recreate affected patches.
 
 ## Jacks
 

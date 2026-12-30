@@ -5,7 +5,7 @@
 #include <math.h>
 #include "zhost.h"
 
-enum { REPITCH = 2, TRANSPORT = 3, SYNC_LFO = 4, SLOPE = 15, IQ = 17 };
+enum { REPITCH = 2, TRANSPORT = 3, SYNC_LFO = 4, IQ = 15, SLOPE = 17 };
 enum { RATE = 48000, BLOCKS_PER_SECOND = RATE / ZOIA_BLOCK, SECOND = RATE };
 
 /* One audio jack and the samples that process() writes to it or reads

@@ -9,7 +9,7 @@
  * Poll regularly (well under one second between polls).
  * Never call from IRQ or unload after quarantine.
  */
-typedef enum { ZSD_FS_READ, ZSD_FS_CREATE, ZSD_FS_TRUNCATE } zsd_fs_mode;
+typedef enum { ZSD_FS_READ, ZSD_FS_CREATE, ZSD_FS_TRUNCATE, ZSD_FS_REMOVE } zsd_fs_mode;
 
 enum { ZSD_FS_NAME_SIZE = 13, ZSD_FS_MAX_SIZE = 16 * 1024 * 1024 };
 
@@ -25,7 +25,7 @@ zoib_result zsd_fs_ready(void);
  * inline. Poll once per foreground tick until completion. On ZOIB_OK, the
  * required done output is 0 for pending or 1 for complete. On completion,
  * optional value receives the list count, open size, transferred byte count,
- * or zero for close. Pending leaves value unchanged; an error leaves both
+ * or zero for close or remove. Pending leaves value unchanged; an error leaves both
  * outputs unchanged. Keep caller buffers unchanged and alive until terminal.
  * Stock/DMA never owns caller buffers. No cancel/reset; quarantine persists
  * until reboot.
@@ -39,7 +39,8 @@ zoib_result zsd_fs_list(unsigned first, zsd_fs_entry *entries, unsigned capacity
 
 /* Name is a single ASCII 8.3 filename, matched without case. CREATE refuses
  * existing names; TRUNCATE creates or empties an existing writable file
- * before writing (not atomic). Creating a new file requires an extension.
+ * before writing (not atomic). REMOVE deletes an existing writable file
+ * and releases the handle at completion. Creating a new file requires an extension.
  * No directory creation or arbitrary path lookup. Open/write size is limited
  * by the stock worker's float-to-sector arithmetic;
  * open's directory validation scans at most 128 sectors.

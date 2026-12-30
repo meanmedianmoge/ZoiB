@@ -1,7 +1,7 @@
 name: test
 
 # Release tags point at the tested branch commit. Avoid requesting a
-# second pair of scarce hosted Mac runners for the same revision.
+# second round of Mac tests for the same revision.
 on:
   push:
     branches: ['**']
@@ -23,7 +23,68 @@ jobs:
       - name: Run C and CLI tests
         run: make -j"$(nproc)" -C src test test/cli
 
+  macos-route:
+    name: Select macOS verification
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      statuses: read
+    outputs:
+      fallback: ${{ steps.route.outputs.fallback }}
+    steps:
+      - name: Check the preceding attempt for a verified Mac fallback
+        id: route
+        if: >-
+          github.repository == 'meanmedianmoge/ZoiB' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/master' &&
+          github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
+          github.run_attempt != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+
+          env = os.environ
+          repo, sha = env['GITHUB_REPOSITORY'], env['GITHUB_SHA']
+          previous = int(env['GITHUB_RUN_ATTEMPT']) - 1
+          attempt = f"{env['GITHUB_SERVER_URL']}/{repo}/actions/runs/{env['GITHUB_RUN_ID']}/attempts/{previous}"
+          def get(path):
+              url = f"{env['GITHUB_API_URL']}/repos/{repo}/{path}"
+              request = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + env['GH_TOKEN']})
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  return json.load(response)
+
+          statuses = get(f"commits/{sha}/statuses?per_page=100")
+          # Statuses are newest first. Never reuse a superseded result or one from a different run.
+          status = next((s for s in statuses if s['context'] == 'macOS (self-hosted fallback)' and s['target_url'] == attempt), None)
+          if (status and status['state'] == 'success'
+                  and (status.get('creator') or {}).get('login') == env['GITHUB_REPOSITORY_OWNER']):
+              # A hosted runner may have started while the private job was running.
+              # Never substitute a fallback for a job that actually ran.
+              jobs = get(f"actions/runs/{env['GITHUB_RUN_ID']}/attempts/{previous}/jobs")['jobs']
+              labels = ['macos-15', 'macos-26-intel']
+              macs = [j for j in jobs if j['name'] in {f'macos ({os})' for os in labels}]
+              if sorted(j['name'] for j in macs) != [f'macos ({os})' for os in labels]:
+                  raise SystemExit(0)
+              waiting = [j for j in macs if j['conclusion'] != 'success']
+              if (not waiting or any(j['head_sha'] != sha for j in macs)
+                      or any(j['runner_id'] or j['steps'] or j['conclusion'] != 'cancelled'
+                             for j in waiting)):
+                  raise SystemExit(0)
+              print(f"Verified the self-hosted Apple Silicon and Rosetta result for {sha}")
+              with open(env['GITHUB_OUTPUT'], 'a') as output:
+                  print("fallback=true", file=output)
+              with open(env['GITHUB_STEP_SUMMARY'], 'a') as summary:
+                  print(f"Native Apple Silicon and Intel via Rosetta passed for `{sha}` after the [hosted queue delay]({attempt}).", file=summary)
+          PY
+      - name: Use GitHub-hosted Macs
+        if: steps.route.outputs.fallback != 'true'
+        run: echo "Using GitHub-hosted Apple Silicon and Intel runners."
+
   macos:
+    needs: macos-route
+    if: needs.macos-route.outputs.fallback != 'true'
     strategy:
       fail-fast: false
       matrix:

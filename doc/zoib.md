@@ -53,6 +53,12 @@ NAM and IR compilation also work without a pedal.
 
 * `zoib status [options]`: firmware, counters and active packages
 
+* `zoib metrics [options] [<filter>]`: package and live module metrics
+
+Filter by a case-insensitive substring of PACKAGE.name. Missing services are skipped.
+POWF and SRAM report counters. NAM and CONV use PATCHMID CV outputs.
+Instance rows include the graph index and page:cell, all zero based.
+
 * `zoib reset [options]`: reboot the pedal
 
 Save the patch and wait for SD activity to finish first. Reboot interrupts
@@ -86,6 +92,8 @@ Keep it inserted and stay out of the SD menu during transfers.
 * `zoib sd ls [options]`: filenames and sizes
 
 * `zoib sd stat [options] <name>`: file size
+
+* `zoib sd rm [options] <name>`: permanently delete one file from /ZOIB/
 
 * `zoib sd get [options] <name> <file>`: copy an SD file to a new local file
 
@@ -184,7 +192,7 @@ from 0 to 65535. Check any option conditions on that jack.
 While running, type knob 1=32768 to change jack 1, or quit to stop.
 This example runs Slope Filter in high-pass mode with cutoff at midpoint.
 
-    zoib live run 15 -o 0=1 -k 1=32768
+    zoib live run 17 -o 0=1 -k 1=32768
 
 ## EXIT STATUS
 

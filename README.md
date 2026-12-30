@@ -4,30 +4,28 @@ ZoiB is an unofficial firmware extension for the ZOIA, allowing full control ove
 
 Using this alt firmware in combination with the ZOIA Librarian (https://github.com/meanmedianmoge/zoia_lib) is recommended, as the app allows for quick installation and management of the extra modules & settings as well as communication of MIDI to perform Live Editing of patches on the hardware while connected.
 
-## Updating to ZoiB 2.5.1
+## Updating to ZoiB 2.6.0
 
-Live editing now works in the patch and page lists and while inspecting
-a jack. Return to the grid for patch transfers. Quick refresh reads the
-slot and DSP counters directly, and knob and cable gain changes take one
-MIDI round trip.
+ZoiB 2.6.0 uses ZPK v4. The resident 5.41 firmware image is unchanged
+from 2.5.1. If you already have that build, only the SD files need updating.
 
-If you already run 2.5.0 or the first 2.5.1 build, save your edits, power
-off and back up the card. Replace `/ZOIB/patch.zpk` with the copy from
-`extras/`. From 2.5.0, also replace `patchmid.zpk`. Keep the firmware and
-bootloader. Reboot after updating the packages.
+1. Save your edits. Switch to a patch without custom modules before shutdown
+   so recent patch recall can start safely. Power off and back up the card.
+2. Move older `.zpk` files out of `/ZOIB/`. Copy the new `boot.zbx` and all
+   packages from `sdcard/zoib/` together. Keep your patches, settings and
+   assets. Add any desired optional packages from this build's `extras/`.
+3. Reboot and check `zoib status`. Use a matching SDK and CLI for installs.
+   The 2.5.1 Librarian installer is pinned to the older release. Avoid
+   using it to manage this build until its catalogue and pins are updated.
 
-If you use [IR Room](doc/packages/conv.md), compile each WAV on your computer
-before replacing `conv.zpk`. Run `zoib ir compile hall.wav HALL.ZIR` and
-copy the result to `/ZOIB/`. Keep the original filename stem so saved patches
-find the new response. The release includes [command-line tools for
-Linux, Windows and macOS](doc/README.md#the-zoib-cli-and-sdk).
+The v4 loader rejects v3 packages. Rebuild third-party modules before using
+them. To roll back, restore the backed-up loader and packages together.
+The [I/Q](doc/packages/iq.md) and [Slope Filter](doc/packages/slope.md)
+IDs have swapped. Recreate any affected test patches before use.
 
-On macOS 11 or later, download [zoib-macos.zip](https://github.com/meanmedianmoge/ZoiB/releases/download/2.5.1/zoib-macos.zip)
-or use the same executable in the full release. The signed and notarized
-CLI supports Apple Silicon and Intel. Run `./zoib-macos midi list` and
-follow the [CoreMIDI setup guide](doc/README.md#macos-midi-setup).
-If you already have the 2.5.1 update with I/Q and compiled IR files,
-your SD card needs no changes.
+See the [setup guide](doc/README.md) for first installation, MIDI setup
+and the CLI. IR Room uses compiled `.ZIR` files. To prepare a WAV, run
+`zoib ir compile hall.wav HALL.ZIR` and copy the result to `/ZOIB/`.
 
 ## Current additions
 Modules

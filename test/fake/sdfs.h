@@ -78,10 +78,14 @@ static zoib_result fake_sdfs_open(zsd_owner owner, const char *name, zsd_fs_mode
 {
     ++fake_sdfs.files;
     zsd_fs_entry *e = fake_sdfs_find(name);
-    if (mode == ZSD_FS_READ && !e) return ZOIB_ENOENT;
+    if ((mode == ZSD_FS_READ || mode == ZSD_FS_REMOVE) && !e) return ZOIB_ENOENT;
     if (mode == ZSD_FS_CREATE && e) return ZOIB_EEXIST;
     zoib_result rc = fake_sdfs_start(owner, mode == ZSD_FS_READ ? e->size : 0);
     if (rc != ZOIB_OK) return rc;
+    if (mode == ZSD_FS_REMOVE) {
+        *e = fake_sdfs.dir[--fake_sdfs.count];
+        return ZOIB_OK;
+    }
     if (!e) e = fake_sdfs_add(name);
     if (mode != ZSD_FS_READ) e->size = 0;
     fake_sdfs.file = e;

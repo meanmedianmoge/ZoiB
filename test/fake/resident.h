@@ -20,6 +20,7 @@ struct zoib_publication {
 
 static struct {
     unsigned syncs, masks;
+    uint32_t first_sync[2];
     uint32_t synced[2];             /* address and size of the last sync */
     struct zoib_provider providers[2];
     unsigned nprovider;
@@ -30,6 +31,10 @@ static uint32_t fake_adler(uint32_t sum, const uint8_t *p, unsigned n) { return 
 
 static void fake_sync(uint32_t address, unsigned size)
 {
+    if (!fake_resident.syncs) {
+        fake_resident.first_sync[0] = address;
+        fake_resident.first_sync[1] = size;
+    }
     ++fake_resident.syncs;
     fake_resident.synced[0] = address;
     fake_resident.synced[1] = size;

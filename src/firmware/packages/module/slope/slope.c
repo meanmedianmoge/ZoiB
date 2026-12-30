@@ -251,7 +251,7 @@ static void slope_process(zinst_t *inst)
 }
 
 static const struct zmod_spec slope_filter = {
-    .fid = 15,
+    .fid = 17,
     .quality = ZOIB_BAD,
     .name = "Slope Filter",
     .category = ZMOD_AUDIO,

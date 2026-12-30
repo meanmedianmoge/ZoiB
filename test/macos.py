@@ -8,7 +8,7 @@ import sys
 import unittest
 from zipfile import ZipFile
 
-from cli import CommandTestCase, CompilerTests
+from cli import CommandTestCase, OfflineTests
 
 
 build = Path(sys.argv.pop(1)).resolve()
@@ -26,7 +26,7 @@ class SDK(unittest.TestCase):
         expected = set(re.findall(r'^ZOIB_API [^;()]*?\b(zoib_\w+)\(', declarations, re.M))
         self.assertEqual(len(expected), declarations.count('\nZOIB_API '))
         self.assertTrue({'zoib_abi_version', 'zoib_compile', 'zoib_compiled_free',
-                         'zoib_patch_meter', 'zoib_patch_checked_set'} <= expected)
+                         'zoib_metrics', 'zoib_patch_meter', 'zoib_patch_checked_set'} <= expected)
         for arch in slices:
             with self.subTest(arch=arch):
                 names = subprocess.check_output(['nm', '-arch', arch, '-gjU', library], text=True)
@@ -38,7 +38,7 @@ class SDK(unittest.TestCase):
         self.assertEqual(sdk.zoib_abi_version(), 5)
 
 
-class MacCLI(CompilerTests, CommandTestCase):
+class MacCLI(OfflineTests, CommandTestCase):
     executable = cli
 
     def test_standalone(self):
@@ -74,8 +74,8 @@ class MacCLI(CompilerTests, CommandTestCase):
         self.assertIn(b'coremidi:INPUT_ID,OUTPUT_ID', manual)
         self.assertNotIn(b'/dev/snd', manual)
         self.assertNotIn(b'zoib live run', manual)
-        self.assertIn(b'type 273 "I/Q"', self.cli('help', 'patch', '273').stdout)
-        self.assertIn(b'type 271 "Slope Filter"', self.cli('help', 'patch', '271').stdout)
+        self.assertIn(b'type 271 "I/Q"', self.cli('help', 'patch', '271').stdout)
+        self.assertIn(b'type 273 "Slope Filter"', self.cli('help', 'patch', '273').stdout)
         self.assertIn(b'coremidi', self.cli('help', 'midi', 'list').stdout)
 
     def test_addresses(self):
@@ -105,6 +105,8 @@ class MacCLI(CompilerTests, CommandTestCase):
                 self.assertIn(f'output\t{dest}\t', ports)
                 self.cli('--dev', f'coremidi:{dest},{source}', 'ping', status=1)
                 device = f'coremidi:{source},{dest}'
+                result = self.cli('--dev', device, 'metrics', 'PoWf.hi')
+                self.assertEqual(result.stdout, b'POWF.hits 42\n')
                 ping = subprocess.run([cli, '--tries', '1', 'ping'], capture_output=True,
                                       env=dict(os.environ, ZOIB_DEV=device), timeout=5)
                 self.assertEqual((ping.returncode, ping.stdout), (0, b'ok\n'), ping.stderr)

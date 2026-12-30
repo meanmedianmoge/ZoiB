@@ -39,7 +39,7 @@ Work in progress, might or might not work for you. Expect these to change or bre
 
 - [Panel](panel.md) — Peek and poke the front panel through MIDI.
 - [PatchMid](patchmid.md) — Exposes Patch operations over MIDI to the `zoib` tool and SDK.
-- [SdMidi](sdmidi.md) — Lists, reads and writes files on the SD card over MIDI.
+- [SdMidi](sdmidi.md) — Lists, reads, writes and deletes files on the SD card over MIDI.
 
 ## The Ugly
 
@@ -53,6 +53,8 @@ Experiments, Work in progress, but might not build, might not work, might eat yo
 
 ### System
 
+- [POWF](powf.md) — Cache repeated power calculations to reduce audio processing time.
 - [SRAM](sram.md) — Give module connections and audio buffers more fast memory.
+- [UNITY](unity.md) — Skip gain multiplication on audio cables at exactly 0 dB.
 
 [Documentation](../README.md)

@@ -135,7 +135,9 @@ ZOIB_API zoib_result zoib_packages(zoib_session *, zoib_package_fn, void *);
 struct zoib_blob { const uint8_t *bytes; size_t size; };
 enum zoib_action { ZOIB_UNCHANGED, ZOIB_LOADED, ZOIB_REPLACED };
 struct zoib_install_item { enum zoib_action action; struct zoib_live_package package; };
-/* Offline metadata and checksum check. Doesn't try to place or run it. */
+/* Offline metadata and checksum check for ZPK v4. Host ABI 5 is unchanged.
+ * A matching resident ID alone does not establish SD loader compatibility.
+ * Use boot.zbx and packages from the same build. */
 ZOIB_API zoib_result zoib_pkg_info(const struct zoib_blob *, struct zoib_package_info *);
 
 /* Install in RAM, not on the card. Load dependencies first. A matching
@@ -146,6 +148,27 @@ ZOIB_API zoib_result zoib_pkg_info(const struct zoib_blob *, struct zoib_package
  * zoib_packages() before trying again. */
 ZOIB_API zoib_result zoib_pkg_install(zoib_session *, const struct zoib_blob *,
                                       struct zoib_install_item *out);
+
+
+/* METRICS: package and instance values
+ * ======================================================================== */
+
+#define ZOIB_METRIC_UINT32 1u
+struct zoib_metric {
+    zoib_string package, name, value; /* decimal text, signed for state and heap index */
+    unsigned type;
+    int instance;                     /* nonzero if module, page and cell are valid */
+    unsigned module, page, cell;      /* graph node index, page and first grid cell */
+    uint32_t raw;
+};
+
+/* Sample POWF and SRAM counters, then NAM and CONV outputs via PATCHMID.
+ * Optional filter: case-insensitive substring of "PACKAGE.name".
+ * Missing services and unmatched filters yield no rows. Samples are sequential.
+ * Stop on visitor or transport error. Discard partial results on failure.
+ * CONV.peak saturates at 524288 cycles. Cast raw state/index to int32_t. */
+typedef zoib_result (*zoib_metric_fn)(void *, const struct zoib_metric *);
+ZOIB_API zoib_result zoib_metrics(zoib_session *, const char *filter, zoib_metric_fn, void *);
 
 
 /* SDMIDI: files on the SD card
@@ -199,6 +222,11 @@ ZOIB_API zoib_result zoib_sd_get(zoib_sd *, const char *name, void *buffer, size
  * safely on card. The box may have written more. */
 ZOIB_API zoib_result zoib_sd_put(zoib_sd *, const char *name, const void *buffer, size_t size,
                                  int replace, size_t *acknowledged);
+
+/* Permanently delete one writable file from /ZOIB/. No wildcards.
+ * ENOENT if absent. Older SDMIDI returns ENOTSUP. After a lost reply,
+ * check the card before retrying. An interruption can leave an empty file. */
+ZOIB_API zoib_result zoib_sd_remove(zoib_sd *, const char *name);
 
 
 /* Assets: SD files compiled on the host

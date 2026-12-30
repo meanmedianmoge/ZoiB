@@ -7,7 +7,7 @@ typedef const void *zsd_owner;
 
 /* One stock SD backend shared by all ZoiB foreground clients. The owner
  * is a unique, stable package-local address. A list holds it until its
- * terminal poll; an open holds it through close. */
+ * terminal poll, as does REMOVE. Other opens hold it through close. */
 struct zoib_SDFS_v1 {
     zoib_result (*ready)(zsd_owner);
     zoib_result (*list)(zsd_owner, unsigned, zsd_fs_entry *, unsigned);

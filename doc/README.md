@@ -97,6 +97,9 @@ which packages are running and control the panel. Start with `zoib midi list`
 and `zoib status`. See the [package guide](packages/README.md) for the
 files and dependencies each feature needs.
 
+- **Inspect [package metrics](metrics.md).** Run `zoib metrics` for POWF,
+  SRAM, NAM and IR Room diagnostics. Use `zoib metrics sram` to read only
+  the extra heaps.
 - **Edit the active patch.** Run `zoib patch` to change modules, knobs
   and connections over MIDI. You can keep browsing the patch or page
   list or inspecting a jack. Finish or cancel the module option editor

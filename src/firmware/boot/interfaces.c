@@ -178,26 +178,26 @@ zoib_result zoib_bind(const struct zoib_publication *publication, const struct z
         slot += sizeof provider.table;
     }
 
-    if (init) {
+    /* Only the two statistics subscribers have locked init. SRAM
+     * and POWF can subscribe to MIDI only after the last guard refusal.
+     * Existing CALL/ENTRY and hookless initializers still run unlocked. */
+    const struct zpk_platform *ops = &zoib_package_platform;
+    int locked_init = has_hooks && zoib_hooks_locked_init(hooks);
+    if (init && !locked_init) {
         zoib_result rv = init(previous);
-
-        if (rv != ZOIB_OK) {
-            return (unsigned)rv <= ZOIB_RESULT_LAST ? rv : ZOIB_EINVAL;
-        }
+        if (rv != ZOIB_OK) return (unsigned)rv <= ZOIB_RESULT_LAST ? rv : ZOIB_EINVAL;
     }
 
-    /* No package code under the mask. Recheck after init; once the first
-     * hook is written, runtime publication must be infallible. */
-    const struct zpk_platform *ops = &zoib_package_platform;
     uint32_t mask = 0;
-
     if (has_hooks) {
         mask = ops->irq_save();
-        zoib_result rv = zoib_hooks_apply_locked(hooks, ops->sync_code);
+        zoib_result rv = ops->sync_code ? zoib_hooks_check(hooks) : ZOIB_EGUARD;
+        if (rv == ZOIB_OK && init && locked_init) rv = init(previous);
         if (rv != ZOIB_OK) {
             ops->irq_restore(mask);
-            return rv;
+            return (unsigned)rv <= ZOIB_RESULT_LAST ? rv : ZOIB_EINVAL;
         }
+        zoib_hooks_commit_locked(hooks, ops->sync_code);
     }
 
     zoib_publish(publication);

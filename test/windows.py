@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-from cli import CompilerTests
+from cli import OfflineTests
 
 
 cli, mock = (Path(arg).resolve() for arg in sys.argv[1:])
@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory() as tmp:
     def run(exe, *args, status=0):
         return invoke(exe, *args, status=status).stdout
 
-    class WindowsCompilers(CompilerTests, unittest.TestCase):
+    class WindowsOffline(OfflineTests, unittest.TestCase):
         device = Path(tmp) / 'midi'
 
         def cli(self, *args, status=0):
@@ -51,12 +51,13 @@ with tempfile.TemporaryDirectory() as tmp:
     assert b'\r' not in manual and b'JACK' not in manual
     run(cli, 'live', 'list', status=2)
     run(cli, 'midi', 'list', 'jack', status=2)
+    assert b'zoib metrics [options] [<filter>]' in manual
     run(cli, 'ping', status=2)
     run(cli, '-d', 'winmm:1,x', 'ping', status=2)
     result = run(mock, '-v')
     assert result.startswith(b'\x00\n\r\x1a\xff') and result.endswith(b'passed\n')
     print(result[5:].decode().strip())
 
-    suite = unittest.defaultTestLoader.loadTestsFromTestCase(WindowsCompilers)
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(WindowsOffline)
     if not unittest.TextTestRunner().run(suite).wasSuccessful():
         sys.exit(1)
