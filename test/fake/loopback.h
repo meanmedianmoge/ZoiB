@@ -23,7 +23,7 @@ static zoib_result loopback_send(void *ctx, const uint8_t *in, size_t n)
     unsigned count, size;
     assert(!bus->length && n >= 5 && n <= ZL_MAX_WIRE);
     memcpy(body, in + 4, n - 5);
-    assert(zl_body(body, n - 5, &count) == ZOIB_OK && count >= 4);
+    assert(zl_body(body, n - 5, &count) == ZOIB_OK && count >= 3);
     zoib_result rc = bus->dispatch(body[0], body + 2, count - 2, &size);
     if (rc != ZOIB_OK) {
         body[0] |= ZL_ERROR;

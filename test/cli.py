@@ -15,7 +15,12 @@ import zlib
 ZOIB = Path(__file__).resolve().parents[1] / 'out/zoib'
 
 
-class CompilerTests:
+class OfflineTests:
+    def test_metrics_command(self):
+        self.assertIn(b'zoib metrics [options] [<filter>]', self.cli('help', 'metrics').stdout)
+        self.cli('metrics', 'sram', 'powf', status=2)
+        self.assertFalse(self.device.exists())
+
     def test_compile_ir(self):
         source = self.device.with_name('impulse.wav')
         output = self.device.with_name('HALL.ZIR')
@@ -90,7 +95,7 @@ class CommandTestCase(unittest.TestCase):
         return p
 
 
-class Commands(CompilerTests, CommandTestCase):
+class Commands(OfflineTests, CommandTestCase):
     def help(self, *args):
         p = self.cli(*args)
         self.assertFalse(p.stderr, args)

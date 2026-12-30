@@ -96,7 +96,7 @@ def archive(pedal: dict[Path, bytes], pages: dict[str, bytes], portable: set[int
     if not ids == sorted(portable) == sorted(m.fid for m in Host(native).modules()):
         raise ValueError('native registry, CLI and pedal module IDs differ')
 
-    for path in ('README.md', 'doc/README.md', 'doc/BUILDING.md'):
+    for path in ('README.md', 'doc/README.md', 'doc/BUILDING.md', 'doc/metrics.md'):
         files[Path(path)] = read(ROOT / path)
     guide = Path('doc/zoib.md')
     files[guide] = manual.render(cli, read(ROOT / guide))

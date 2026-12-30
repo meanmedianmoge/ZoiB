@@ -1,6 +1,7 @@
 /* Exercise the real packet codec without a server or external ports. */
 #include "macos/coremidi.c"
 #include "wire/monitor.h"
+#include "wire/powf.h"
 #include "input.h"
 #include <assert.h>
 #include <mach/mach_time.h>
@@ -108,13 +109,22 @@ static int fixture(void)
                         assert(zl_rx_byte(&rx, q.bytes[j], unexpected_byte) == (j == q.used - 1));
                     uint8_t wire[ZL_MAX_WIRE];
                     unsigned n;
-                    assert(!zl_body(rx.buf, rx.n, &n) && n == 8);
-                    assert(rx.buf[0] == ZMON_SERVICE && rx.buf[2] == ZMON_PROTO);
-                    assert(rx.buf[3] == ZMON_PING && !memcmp(rx.buf + 4, "zoib", 4));
+                    assert(!zl_body(rx.buf, rx.n, &n));
                     q.used = 0;
-                    if (++pings == 1) {
-                        uint8_t reply[ZL_MAX_BODY] = { ZL_REPLY | ZMON_SERVICE, rx.buf[1], 'z','o','i','b' };
-                        assert(!zl_frame(wire, reply, 6, &n));
+                    uint8_t reply[ZL_MAX_BODY] = { ZL_REPLY | rx.buf[0], rx.buf[1] };
+                    unsigned size = 0;
+                    if (rx.buf[0] == ZPOWF_SERVICE) {
+                        assert(n == 3 && rx.buf[2] == ZPOWF_STATS);
+                        reply[2 + 4] = 42; /* hits */
+                        size = 2 + ZPOWF_REPLY;
+                    } else {
+                        assert(n == 8 && rx.buf[0] == ZMON_SERVICE && rx.buf[2] == ZMON_PROTO);
+                        assert(rx.buf[3] == ZMON_PING && !memcmp(rx.buf + 4, "zoib", 4));
+                        memcpy(reply + 2, "zoib", 4);
+                        if (++pings == 1) size = 6;
+                    }
+                    if (size) {
+                        assert(!zl_frame(wire, reply, size, &n));
                         MIDIEventList response;
                         assert(encode(&response, wire, n));
                         response.packet->timeStamp = mach_absolute_time();

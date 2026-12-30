@@ -53,6 +53,12 @@ NAM and IR compilation also work without a pedal.
 
 * `zoib status [options]`: firmware, counters and active packages
 
+* `zoib metrics [options] [<filter>]`: package and live module metrics
+
+Filter by a case-insensitive substring of PACKAGE.name. Missing services are skipped.
+POWF and SRAM report counters. NAM and CONV use PATCHMID CV outputs.
+Instance rows include the graph index and page:cell, all zero based.
+
 * `zoib reset [options]`: reboot the pedal
 
 Save the patch and wait for SD activity to finish first. Reboot interrupts
