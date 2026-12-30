@@ -7,8 +7,6 @@
 #include "live.h"
 #include "zpackage.h"
 
-ZOIB_QUALITY(ZOIB_BAD);
-
 const struct zoib_ZLOOKUP_v3 *patch_zlookup ZOIB_IMPORTS;
 
 static word previous[ZPATCH_WORDS] = { 0 };
@@ -1098,7 +1096,7 @@ static zoib_result params(zpatch_visit visit, void *ctx)
 
 /* Patch service interface */
 
-struct zoib_PATCH_v9 zoib_exports ZOIB_EXPORTS = {
+struct patch_ops patch_graph_ops = {
     .cv = cv,
     .observe = patch_observe,
     .capture = capture,
@@ -1112,8 +1110,3 @@ struct zoib_PATCH_v9 zoib_exports ZOIB_EXPORTS = {
     .graph = patch_graph,
     .edit = edit,
 };
-
-zoib_result zoib_init(const void *previous)
-{
-    return previous ? ZOIB_ENOTSUP : ZOIB_OK;
-}

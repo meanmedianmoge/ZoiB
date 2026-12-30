@@ -32,6 +32,7 @@ def generate(root):
         print(f'#define ZPK_CODE_END 0x{base.layout.CODE_END:08x}', file=out)
         for key in ('heap_full', 'jack_buffer_kind'):
             print(f'#define FW_SITE_{key.upper()} 0x{base.FIRMWARE["fw_hook_" + key]:08x}', file=out)
+        print(f'#define FW_SITE_GRAPH_TICK 0x{base.FIRMWARE["fw_graph_tick"]:08x}', file=out)
         print(f'#define FW_SITE_POWF 0x{base.FIRMWARE["fw_powf"]:08x}', file=out)
         slot, original = base.layout.CALLBACK
         print(f'#define FW_CALLBACK_SLOT 0x{base.FIRMWARE[slot]:08x}', file=out)

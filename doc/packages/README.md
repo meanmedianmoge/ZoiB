@@ -31,14 +31,10 @@ Work in progress, might or might not work for you. Expect these to change or bre
 - [NAM](nam.md) — Mono A2 Lite. Select a model in /ZOIB.
 - [Slope Filter](slope.md) — Mono Butterworth low-pass or high-pass with selectable 12, 24 or 48 dB/oct roll-off.
 
-### System
-
-- [Patch](patch.md) — Captures, edits and replaces the active patch.
-
 ### Services
 
 - [Panel](panel.md) — Peek and poke the front panel through MIDI.
-- [PatchMid](patchmid.md) — Exposes Patch operations over MIDI to the `zoib` tool and SDK.
+- [PatchMid](patchmid.md) — Captures, edits and replaces the active patch over MIDI for the Librarian, CLI and SDK.
 - [SdMidi](sdmidi.md) — Lists, reads, writes and deletes files on the SD card over MIDI.
 
 ## The Ugly
@@ -49,6 +45,7 @@ Experiments, Work in progress, but might not build, might not work, might eat yo
 
 - [I/Q](iq.md) — Split a mono signal into two outputs about 90 degrees apart.
 - [IR Room](conv.md) — Mono to stereo wet. Select an IR in /ZOIB
+- [Sync Gate](syncgate.md) — Start and stop a gate in sync with the Transport time
 
 ### System
 

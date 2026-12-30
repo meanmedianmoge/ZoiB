@@ -45,7 +45,7 @@ class Role(Enum):
     MODULE = auto()
     MONITOR = auto()
     BOOTSTRAP = auto()
-    PATCH = auto()
+    PATCHMID = auto()
     PANEL = auto()
     SERVICE = auto()
 
@@ -73,14 +73,13 @@ MONITOR = Target('MONITOR', 'midi', Role.MONITOR)
 PANEL = Target('PANEL', 'panel', Role.PANEL)
 SDMIDI = Target('SDMIDI', 'service', Role.SERVICE)
 BOOTSTRAP = Target('ZBASE', 'system', Role.BOOTSTRAP)
-PATCH = Target('PATCH', 'system', Role.PATCH)
-PATCHMID = Target('PATCHMID', 'service', Role.SERVICE)
+PATCHMID = Target('PATCHMID', 'service', Role.PATCHMID)
 SRAM = Target('SRAM', 'system', Role.SERVICE)
 POWF = Target('POWF', 'system', Role.SERVICE)
 UNITY = Target('UNITY', 'system', Role.SERVICE)
-SERVICE_TARGETS = (MONITOR, PANEL, SDMIDI, PATCH, PATCHMID, SRAM, POWF, UNITY)
+SERVICE_TARGETS = (MONITOR, PANEL, SDMIDI, PATCHMID, SRAM, POWF, UNITY)
 # DEBUG is deferred; its name must not be re-used by a module.
-_RESERVED_MODULE_NAMES = {'BOOTSTRAP', 'DEBUG', BOOTSTRAP.name, *(s.name for s in SERVICE_TARGETS)}
+_RESERVED_MODULE_NAMES = {'BOOTSTRAP', 'DEBUG', 'PATCH', BOOTSTRAP.name, *(s.name for s in SERVICE_TARGETS)}
 
 
 def logical_name(name):
@@ -169,7 +168,7 @@ def check_target(pkg: Package, target: Target) -> zmods.Module | None:
         return zmods.validate_module(pkg)
     if pkg.metadata.init is None and target != UNITY:
         raise ValueError(f'{target.filename}: requires zoib_init')
-    if role in (Role.MONITOR, Role.BOOTSTRAP, Role.PATCH):
+    if role in (Role.MONITOR, Role.BOOTSTRAP):
         if not manifest.provides:
             raise ValueError(f'{target.filename}: requires typed provider exports')
     elif manifest.provides:
@@ -185,10 +184,10 @@ def check_target(pkg: Package, target: Target) -> zmods.Module | None:
         if ({(h.site, h.kind) for h in pkg.hooks} !=
                 {(site, HookKind.CALL) for site in calls} | {(site, HookKind.ENTRY) for site in entries}):
             raise ValueError('ZBASE requires its guarded lookup, grid, MIDI and patch recall hooks')
-    elif role is Role.PATCH:
+    elif role is Role.PATCHMID:
         sites = {base.FIRMWARE[name] for name in ('fw_inst_free', 'fw_graph_tick')}
-        if any(not h.is_entry for h in pkg.hooks) or {h.site for h in pkg.hooks} != sites:
-            raise ValueError('PATCH requires both guarded ENTRY hooks')
+        if len(pkg.hooks) != 2 or any(not h.is_entry for h in pkg.hooks) or {h.site for h in pkg.hooks} != sites:
+            raise ValueError('PATCHMID requires both guarded ENTRY hooks')
     elif role is Role.PANEL:
         if (len(pkg.hooks) != 1 or pkg.hooks[0].kind != HookKind.CALL or
                 pkg.hooks[0].site != base.FIRMWARE['fw_hook_i2c_first'] or

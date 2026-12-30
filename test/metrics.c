@@ -100,8 +100,8 @@ static zoib_result failed_send(void *ctx, const uint8_t *data, size_t length)
 
 int main(void)
 {
-    static const struct zoib_PATCH_v9 provider = { .graph = graph, .cv = sample };
-    zpm_imports.graph = &provider;
+    static const struct patch_ops provider = { .graph = graph, .cv = sample };
+    ops = &provider;
     bus.dispatch = dispatch;
     struct zoib_io io = loopback_io(&bus);
     zoib_session *s;

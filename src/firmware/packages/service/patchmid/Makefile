@@ -1,1 +1,1 @@
-sources := patchmid.c
+sources := patchmid.c patch.c edit.c wires.c

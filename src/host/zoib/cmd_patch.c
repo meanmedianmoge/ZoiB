@@ -57,7 +57,7 @@ static const struct command children[] = {
 const struct command cmd_patch = {
     .name = "patch", .connected = edit, .service = LIVE_PATCH, .topic = topic,
     .summary = "read commands from stdin and write patch events to stdout",
-    .notes = "Requires MONITOR, ZBASE, PATCH and PATCHMID. Live edits work in the\n"
+    .notes = "Requires MONITOR, ZBASE and PATCHMID. Live edits work in the\n"
              "patch and page lists and while inspecting a jack. Finish or cancel\n"
              "the module option editor before changing modules or connections.\n"
              "Return to the patch grid for get and put. Neither command saves a slot.\n"

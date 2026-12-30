@@ -135,7 +135,7 @@ gestures: unacknowledged MIDI CC; shift precedes other keys
 
 * `zoib patch [options]`: read commands from stdin and write patch events to stdout
 
-Requires MONITOR, ZBASE, PATCH and PATCHMID. Live edits work in the
+Requires MONITOR, ZBASE and PATCHMID. Live edits work in the
 patch and page lists and while inspecting a jack. Finish or cancel
 the module option editor before changing modules or connections.
 Return to the patch grid for get and put. Neither command saves a slot.

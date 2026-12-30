@@ -83,7 +83,8 @@ int zoib_hooks_locked_init(const struct zoib_hooks *hooks)
     for (unsigned i = 0; i < hooks->count; ++i) {
         const uint8_t *r = hooks->records + i * ZPK_HOOK_SIZE;
         uint32_t tag = zpk_word(r + 12), site = zpk_word(r);
-        if ((site == FW_SITE_POWF && tag == ZPK_JUMP) ||
+        if ((site == FW_SITE_GRAPH_TICK && tag < ZPK_JUMP_IF) ||
+            (site == FW_SITE_POWF && tag == ZPK_JUMP) ||
             (site == FW_SITE_HEAP_FULL && zpk_conditional(tag))) return 1;
     }
     return 0;

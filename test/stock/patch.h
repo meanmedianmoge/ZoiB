@@ -4,7 +4,7 @@
 #define TEST_STOCK_PATCH_H
 #include <assert.h>
 #include <stdlib.h>
-#include "../../src/firmware/packages/system/patch/live.h"
+#include "../../src/firmware/packages/service/patchmid/live.h"
 
 static const zdesc_t oscillator = {.id = 14, .name = "oscillator"};
 static const zdesc_t lfo = {.id = 5, .name = "lfo"};

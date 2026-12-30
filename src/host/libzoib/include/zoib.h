@@ -307,7 +307,7 @@ ZOIB_API void zoib_compiled_free(struct zoib_compiled *);
 /* PATCHMID: live patches
  * ======================================================================== */
 
-/* Load matching MONITOR, ZBASE, PATCH and PATCHMID packages. SDMIDI and
+/* Load matching MONITOR, ZBASE and PATCHMID packages. SDMIDI and
  * PANEL are optional. Live edits require a stable graph. You can browse
  * the patch or page list or inspect a jack while editing. An insert or
  * new connection preserves jack focus. Other edits can return to the grid.

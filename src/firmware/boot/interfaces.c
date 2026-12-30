@@ -178,9 +178,8 @@ zoib_result zoib_bind(const struct zoib_publication *publication, const struct z
         slot += sizeof provider.table;
     }
 
-    /* Only the two statistics subscribers have locked init. SRAM
-     * and POWF can subscribe to MIDI only after the last guard refusal.
-     * Existing CALL/ENTRY and hookless initializers still run unlocked. */
+    /* PATCHMID, SRAM and POWF only register MIDI callbacks after the
+     * final guard check. Keep these initializers bounded and allocation-free. */
     const struct zpk_platform *ops = &zoib_package_platform;
     int locked_init = has_hooks && zoib_hooks_locked_init(hooks);
     if (init && !locked_init) {
