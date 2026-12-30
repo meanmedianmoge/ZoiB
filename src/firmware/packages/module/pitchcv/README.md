@@ -4,6 +4,11 @@ Experimental pitch detector with one audio input and up to six pitch CVs with op
 
 ## Try it
 
+This build requires the ZPK v4 loader and matching packages (2.6.0).
+Poly Pitch keeps function ID 16. Slope Filter moved from 15 to 17
+and I/Q now uses 15. Recreate old Slope Filter instances and their
+connections before playing a migrated patch with I/Q installed.
+
 Copy `pitchcv.zpk` from `extras/` to `/ZOIB/` on a card with the matching
 ZBase. In the ZoiB picker, choose **Load modules from SD**, then insert
 **Poly Pitch**. The stock Pitch Detector and patches using it are unchanged.
@@ -42,8 +47,20 @@ prevents weak low peaks from using stronger overtones to qualify for a
 voice. It still groups harmonics of clear notes. If the fundamental
 is missing, a single string can sound as one or more higher pitches.
 
+**Phase** is experimental. Try six voices, Fast and a 75 Hz floor if
+one plucked low E or A opens several gates in Direct. Phase compares the
+rotation of the real and imaginary parts of individual FFT peaks between
+updates. It can recover a weak bass note up to 120 Hz from its overtones.
+If a strong upper peak moves independently, Phase rejects that bass
+guess to protect the chord. It needs no separate I/Q module, extra
+input or additional FFT. It uses Direct rules for a single voice.
+
+A ringing chord or a strong unrelated peak can block recovery. Closely
+related chord tones can still merge, and a sparse pluck may still sound
+like several notes. Compare Direct on the same passage.
+
 Changing detection restarts tracking and briefly closes the gates.
-Both modes use the same pitch and gate jacks.
+All three modes use the same pitch and gate jacks.
 
 ## Resolution
 

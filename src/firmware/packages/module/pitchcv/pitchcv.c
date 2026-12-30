@@ -4,7 +4,7 @@
 enum { POLYPHONY, LOWEST, GATES, GATE_MODE, RESOLUTION, DETECTION };
 enum { POSITIVE, MUTE };
 enum { FAST, PRECISE };
-enum { FUNDAMENTAL, DIRECT };
+enum { FUNDAMENTAL, DIRECT, PHASE };
 
 enum { VOICES = 6, MAX_N = 1024, HISTORY = 2*MAX_N, PEAKS = 6 + 2*VOICES };
 enum { AUDIO_IN, FIRST_PITCH, FIRST_GATE = FIRST_PITCH + VOICES };
@@ -23,7 +23,8 @@ static const struct range ranges[] = {
 };
 
 struct peak {
-    int bin, level, hz, cv, continuing, supported, independent, ringing;
+    int bin, level, hz, phase_hz, cv;
+    uint8_t continuing, supported, independent, ringing;
     unsigned harmonics;
 };
 
@@ -176,8 +177,9 @@ static int phase(wide v)
     return a;
 }
 
-static int estimate(struct detector *s, int k)
+static int estimate(struct detector *s, struct peak *p)
 {
+    int k = p->bin;
     int a = phase(s->fft[k]);
     int hz = frequency(s, k);
     if (s->frame > 1 && s->seen[k] == s->frame - 1) {
@@ -185,8 +187,10 @@ static int estimate(struct detector *s, int k)
         int error = (int16_t)(a - s->phase[k] - advance);
         int refined = ((k * 6000 * 256) >> s->log_n) +
                       ((error * s->phase_scale) >> 16);
-        if (zf_abs(refined - hz) < ((6000*128) >> s->log_n))
+        if (zf_abs(refined - hz) < ((6000*128) >> s->log_n)) {
+            p->phase_hz = refined;
             hz = refined;
+        }
     }
     s->phase[k] = a;
     s->seen[k] = s->frame;
@@ -253,7 +257,7 @@ static void spectrum_block(struct detector *s)
                 p->level = 0;
                 continue;
             }
-            p->hz = estimate(s, p->bin);
+            p->hz = estimate(s, p);
             /* Allow small interpolation errors at the lower boundary. */
             int floor = ranges[s->lowest].minimum;
             if (p->hz < floor && floor - p->hz <= floor/128)
@@ -469,10 +473,94 @@ static void missing_root(struct detector *s)
         };
 }
 
+/* The complex FFT already supplies a narrow-band I/Q pair per peak.
+ * Use magnitudes during an attack. Once phase history is available,
+ * veto a low root if a strong partial rotates independently of the
+ * dominant peak. A ringing treble voice also takes priority. */
+static void phase_family(struct detector *s)
+{
+    const struct peak *lead = s->peaks;
+    if (s->voices < 2 || s->count < 3 || !lead->independent ||
+        lead->hz > 480*256)
+        return;
+    int anchor = lead->hz;
+    int tolerance = (6000*32) >> s->log_n;
+    /* Try orders 2..4 of the loudest peak. Q14 reciprocal for 1/3. */
+    for (int h = 2; h <= 4; ++h) {
+        int root = h == 2 ? anchor/2 : h == 4 ? anchor/4 :
+                   (int)((anchor * 5461u + 8192) >> 14);
+        if (root < ranges[s->lowest].minimum || root > 120*256)
+            continue;
+        unsigned mask = 0;
+        int index = -1, count = 0, conflict = 0, odd = 0, even = 0;
+        for (int j = 0; j < s->count; ++j) {
+            const struct peak *p = &s->peaks[j];
+            if (!p->level)
+                continue;
+            if (p->ringing) {
+                conflict = 1;
+                break;
+            }
+            int hz = p->hz;
+            int order = zf_abs(hz - root) < root/32 ? 1 : harmonic(root, hz, tolerance);
+            if (!order) {
+                if (p->independent || 5*p->level >= lead->level)
+                    conflict = 1;
+                continue;
+            }
+            if (mask & (1u << order))
+                continue;
+            if (order == 1) {
+                index = j;
+            } else {
+                if (12*p->level < lead->level)
+                    continue;
+                ++count;
+                if (order & 1)
+                    odd = 1;
+                else
+                    even = 1;
+            }
+            mask |= 1u << order;
+            /* Compare the two raw phase advances before magnitude-based
+             * tuning. Cross multiplication avoids a division. Allow 0.78%
+             * plus 0.375 Hz in Q8 for vibrato and string inharmonicity. */
+            if (order >= 2 && p->phase_hz && lead->phase_hz && 3*p->level >= lead->level &&
+                zf_abs(h*p->phase_hz - order*lead->phase_hz) > h*(hz/128 + 96)) {
+                conflict = 1;
+                break;
+            }
+        }
+        /* A major chord can supply partials 2..6. Without a measured
+         * root, require an additional high odd partial outside that set. */
+        unsigned rare = (1u<<7) | (1u<<11) | (1u<<13) | (1u<<17);
+        int measured = index >= 0 && odd && even &&
+                       36*s->peaks[index].level >= lead->level;
+        if (conflict || (!measured && (count < 3 || !(mask & rare))))
+            continue;
+        if (index >= 0 && s->peaks[index].independent)
+            return;
+        if (index < 0)
+            index = s->count++;
+        /* Explicit stores keep the DSP independent of stock memset. */
+        struct peak *bass = &s->peaks[index];
+        bass->level = lead->level/2;
+        bass->hz = root;
+        bass->cv = pitch_cv(root) + 1;
+        bass->phase_hz = bass->bin = 0;
+        bass->independent = bass->supported = 1;
+        bass->continuing = bass->ringing = 0;
+        bass->harmonics = 0;
+        return;
+    }
+}
+
 static void classify(struct detector *s)
 {
     if (s->detection == FUNDAMENTAL)
         missing_root(s);
+    else if (s->detection == PHASE)
+        phase_family(s);
     follow_decay(s);
     /* Reuse the harmonic relationships across voice passes. */
     int tolerance = (6000*64) >> s->log_n;
@@ -509,7 +597,7 @@ static int pick(struct detector *s)
         /* In Direct, a weak peak cannot borrow the strength of louder
          * strings to become their root. Fundamental allows this unless
          * other loud peaks contradict that family during a strum. */
-        if (!p->independent && support && (s->detection == DIRECT ||
+        if (!p->independent && support && (s->detection != FUNDAMENTAL ||
             (s->chord && !p->continuing && (s->loud & ~p->harmonics))))
             continue;
         /* A weak measured root can explain multiple strong partials even
@@ -1060,8 +1148,8 @@ static const struct zmod_spec poly_pitch = {
         },
         [DETECTION] = {
             .name = "detection",
-            .help = "Fundamental recovers missing roots. Direct favors measured notes in chords.",
-            .values = ZMOD_VALUES("Fundamental", "Direct"),
+            .help = "Fundamental infers roots. Direct favors chords. Phase checks low string overtones.",
+            .values = ZMOD_VALUES("Fundamental", "Direct", "Phase"),
             .def = FUNDAMENTAL,
         },
     ),

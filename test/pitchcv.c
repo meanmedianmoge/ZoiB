@@ -776,6 +776,114 @@ static void check_plucks(const double notes[8], uint32_t seed, double phase, dou
     stop();
 }
 
+/* Hold magnitudes and fitted peak frequencies constant. A detuned
+ * phase advance or an established voice must veto the missing root. */
+static void check_phase(void)
+{
+    struct detector d = {.voices = 6, .lowest = 3, .log_n = 9, .count = 3};
+    d.peaks[0] = (struct peak){.hz = 220*256, .level = 1000, .independent = 1};
+    d.peaks[1] = (struct peak){.hz = 330*256, .level = 800};
+    d.peaks[2] = (struct peak){.hz = 770*256, .level = 200};
+    d.peaks[0].phase_hz = 220*256;
+    d.peaks[1].phase_hz = 334*256;
+    phase_family(&d);
+    assert(d.count == 3);
+    d.peaks[1].phase_hz = 330*256;
+    d.peaks[1].ringing = 1;
+    phase_family(&d);
+    assert(d.count == 3);
+    d.peaks[1].ringing = 0;
+    phase_family(&d);
+    assert(d.count == 4 && d.peaks[3].hz == 110*256);
+
+    for (int mode = FAST; mode <= PRECISE; ++mode) {
+        for (int i = 0; i < 2; ++i) {
+            double f = i ? 110 : 82.41;
+            start_gated(6, 3, 6, POSITIVE);
+            inst.opt[DETECTION] = PHASE;
+            inst.opt[RESOLUTION] = mode;
+            PLAY(300, {f,.008}, {2*f,.092}, {3*f,.075}, {4*f,.037},
+                      {5*f,.027}, {6*f,.019}, {7*f,.021});
+            check_sounding((struct tone[]){{f,.008}}, 1);
+            feed(220, NULL, 0);
+            check_sounding(NULL, 0);
+            stop();
+        }
+        /* The same partials without the bass or seventh are also an
+         * intentional upper voicing. Do not invent the low E. */
+        start_gated(6, 3, 6, POSITIVE);
+        inst.opt[DETECTION] = PHASE;
+        inst.opt[RESOLUTION] = mode;
+        const struct tone chord[] = {{164.81,.15}, {246.94,.13}, {329.63,.14}};
+        feed(320, chord, 3);
+        check_sounding(chord, 3);
+        inst.opt[DETECTION] = DIRECT;
+        feed(1, chord, 3);
+        check_sounding(NULL, 0);
+        stop();
+    }
+}
+
+#ifdef PITCHCV_BENCH
+/* Reproduce the open-string comparison with -DPITCHCV_BENCH. Sweep the
+ * attack across all twelve Fast hop offsets and vary pickup and pluck
+ * positions, partial strength, phase, pick noise and decay. */
+static void bench_strings(int detection)
+{
+    const double strength[] = {.14,.05,.018,.006,.02,.01,.009,.014};
+    int frames = 0, hits = 0, multiple = 0;
+    for (int run = 0; run < 2*8*12; ++run) {
+        int off = run%12, shape = (run/12)%8;
+        double f = run < 96 ? 82.41 : 110;
+        uint32_t seed = 555 + off;
+        start_gated(6, 3, 6, POSITIVE);
+        inst.opt[DETECTION] = detection;
+        int32_t *input = zmod_jack_at(&inst, 0)->buf;
+        for (int b = 0; b < 600 + off; ++b) {
+            for (int i = 0; i < ZOIA_BLOCK; ++i) {
+                double t = ((b-off)*ZOIA_BLOCK+i)/48000.;
+                double x = 0;
+                if (t >= 0) {
+                    double a = 6.283185307179586*f*(t+.00036*(1-exp(-35*t)));
+                    seed = 1664525u*seed + 1013904223u;
+                    x = .045*(int32_t)seed*0x1p-31*exp(-175*t);
+                    for (int k = 1; k <= 12; ++k) {
+                        double level = strength[shape]*(.57+.43*cos(17*t));
+                        if (k > 1) {
+                            double pluck = .085+.038*(off%7), pickup = .085+.047*(off%5);
+                            level = (k == 3 ? .10 : .23/k) * sin(3.14159265*pluck*k)
+                                  * sin(3.14159265*pickup*k);
+                            if (shape >= 4 && k > 9-(shape-4)*2)
+                                level *= .035;
+                        }
+                        double angle = a*k*sqrt(1+.000035*k*k) + off*.4*(off%2 ? k : 1) + .13*k;
+                        x += level*exp(-t*(2+.22*k))*sin(angle);
+                    }
+                }
+                assert(fabs(x) < 1);
+                input[i] = (int32_t)(x*0x1p31);
+            }
+            inst.desc->process(&inst);
+            if ((b+1)%12 || b-off < 90)
+                continue;
+            int active = 0, hit = 0;
+            for (int k = 1; k <= VOICES; ++k) {
+                if (gate(k)) {
+                    ++active;
+                    hit |= near(hz(k), f, 50);
+                }
+            }
+            ++frames;
+            hits += hit;
+            multiple += active > 1;
+        }
+        stop();
+    }
+    printf("%s: %d frames, %.2f%% root present, %.2f%% multiple gates\n",
+           detection == DIRECT ? "Direct" : "Phase", frames, 100.*hits/frames, 100.*multiple/frames);
+}
+#endif
+
 int main(void)
 {
     struct zreg registry = {0};
@@ -792,6 +900,11 @@ int main(void)
     check_octave_decay(0);
     check_octave_decay(1);
     check_detection();
+    check_phase();
+#ifdef PITCHCV_BENCH
+    bench_strings(DIRECT);
+    bench_strings(PHASE);
+#endif
     check_late_sustain();
     check_plucks((double[]){82.4, 110, 146.83, 196, 246.94, 329.63, 392, 493.88}, 356, .43, 0, 0);
     check_plucks((double[]){87.31, 103.83, 130.81, 155.56, 220, 277.18, 349.23, 440}, 8533, .29, 1.2, 1);
@@ -893,4 +1006,5 @@ int main(void)
     stop();
     assert(!registry.live);
     puts("Poly Pitch checks passed");
+    return 0;
 }

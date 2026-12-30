@@ -1,13 +1,44 @@
 # Poly Pitch on guitar — where to resume
 
-**First experiment** — Replay the same clean guitar take through the best build and both trials on the desktop. Then change only the way a second voice earns a gate. Keep the current legato, release, FFT size and six output pairs until that comparison is clear.
+## ZPK v4 listening candidate
 
-## Saved state
+Compare **Direct** and **Phase** on the same dry guitar recording. Phase is
+opt-in and reuses each FFT peak's complex I/Q values. No separate phase
+splitter or extra FFT is required. The slot 62 reference uses the old
+Slope Filter ID. Rebuild that part of the patch for ID 17 before trying
+the v4 setup. The original slot and package on the device remain v3.
+
+Add `-DPITCHCV_BENCH` to the command in [test/pitchcv.c](../test/pitchcv.c)
+to repeat the synthetic comparison. Each mode gets 192 isolated E2 and A2
+plucks with six voices, Fast, 75 Hz and positive gates. Across 8,160
+updates from about 120 to 800 ms after onset, a hit means any voice is
+within 50 cents of the root. A hit can coincide with a false extra gate.
+
+| Detection | Root present | Multiple gates |
+| --- | ---: | ---: |
+| Direct | 38.03% | 78.53% |
+| Phase | 80.13% | 24.80% |
+
+Grouping harmonics accounts for most of the gain. Disabling the extra
+phase check improved isolated plucks to 87.9% hits and 15.5% multiple
+gates, but made overlapping notes easier to mistake for bass. For example,
+with simultaneous 220, 336 and 770 Hz tones, Fast inferred 110 Hz in
+385 of 420 sustained frames without the phase check and 35 with it.
+At exactly 220, 330 and 770 Hz both variants inferred 110 Hz throughout.
+The phase check cannot disambiguate perfectly aligned harmonics.
+
+In the 672 archived synthetic cases, sustained note recall and extra
+gate counts matched Direct. Across 48 separate weak bass to chord
+transitions, target recall rose from 59.55% to 72.40%. All gates
+closed after muting. These results still need a listening test and a
+pedal DSP measurement. Preserve the v3 reference for comparison.
+
+## Archived v3 experiments
 
 - **Listening reference** — Local snapshot `out/backup/poly-pitch-best-a32b537d/`, local tag `poly-pitch-best-a32b537d`, CRC32 `a32b537d`. The SD file matched this build at the last readback.
 - **Temporary trials** — Selective octave rejection `a17ce9c9` in `out/tests/poly-pitch-trials-a32b537d/`, then open-string recovery `d9437d2e` in `out/tests/poly-pitch-open-d9437d2e/`. The latter was last installed in RAM. Its live performance is unconfirmed. A power cycle restores the SD build. Check the running package and whether the patch was reloaded before attributing a recording to either build.
 - **Listening setup** — Slot 62, six voices, Fast, Direct, 75 Hz floor, six positive gates. Keep the envelope follower disconnected from the VCAs for the diagnostic pass. The player reported roughly 70–75% DSP in earlier six-voice sessions. Measure the whole patch again for each candidate.
-- **Constraint** — Preserve the SD reference and the live patch. All development below is proposed. The local trial files under `out/` are outside Git.
+- **Constraint** — Preserve the SD reference and the live patch. The local trial files under `out/` are outside Git.
 
 ## Why a single pluck sounds like a chord
 
