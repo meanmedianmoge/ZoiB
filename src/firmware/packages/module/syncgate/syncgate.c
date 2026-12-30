@@ -16,6 +16,7 @@ struct sync_gate {
     uint8_t quantize;
     uint8_t note;
     uint8_t count;
+    uint8_t previous_tick;
     uint32_t origin, length;
 };
 
@@ -84,9 +85,11 @@ static void gate_process(zinst_t *inst)
     if (note > ZTIME_32ND) note = ZTIME_4TH;
     struct ztime_sample sample = {0};
     const struct ztime_position *p = &sample.position;
+    struct ztime_block previous_block = s->track.previous;
     struct ztime_grid_sample grid = ztime_grid_read(&s->track, id, rv, quantize == IMMEDIATE ? ZTIME_4TH : quantize,
                                 1, 1, &sample);
     int high = zgate_high(inst, REQUEST);
+    int cv_rise = !s->request.high && zmod_cv_in(inst, REQUEST) >= 0x40000000;
     int edge = zgate_trigger_read(&s->request, high);
     int changed = s->quantize != quantize || s->count != count || (count && s->note != note);
     s->quantize = quantize;
@@ -102,9 +105,17 @@ static void gate_process(zinst_t *inst)
         if (grid.reset) events |= RESET;
         if (!p->running) events |= STOP;
         else if (quantize == IMMEDIATE || grid.fire) events |= TICK;
+        /* A cable can deliver a Sync LFO edge one block after the crossing.
+         * Accept it only on the adjacent running block. Keep grid.tick so
+         * the gate ends at the original musical boundary. */
+        else if (count && s->state == IDLE && cv_rise && s->previous_tick &&
+                 !grid.reset && ztime_equal(ztime_prev(sample.block), previous_block))
+            events |= TICK;
         if (count && s->state == ACTIVE && now - s->origin >= s->length)
             events |= DONE;
     }
+
+    s->previous_tick = grid.fire && !(events & LOST);
 
     enum gate_state previous = s->state;
     s->state = next_state(previous, events, !count, high);

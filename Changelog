@@ -4,7 +4,7 @@
 - Validate jump, pointer and instruction hooks centrally for SRAM, POWF and UNITY. Keep the NAM ownership check and require a working fast heap before redirecting jack buffers.
 - Add optional experimental UNITY for audio cables at exactly 0 dB.
 - Keep the existing metrics API, NAM and IR Room CV outputs, SDMIDI v2 and recent patch recall. Add single-file deletion with zoib sd rm and zoib_sd_remove().
-- Add experimental Sync Gate for quantized Transport gates. Reserve IDs 192–223 for ZoiB modules.
+- Add experimental Sync Gate for quantized Transport gates. Accept Sync LFO edges one block late for timed gates so square and trigger waves stay on beat. Reserve IDs 192–223 for ZoiB modules.
 - Bundle live editing and MIDI transfers in PATCHMID. Remove standalone PATCH.ZPK before rebooting.
 - Extend package, catalogue and SD regression tests.
 

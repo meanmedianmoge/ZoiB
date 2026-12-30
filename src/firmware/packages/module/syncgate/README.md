@@ -19,6 +19,8 @@ gate then follows the level on `request` for as long as you hold it, but it
 rises and falls only on the `quantize` grid. The `duration note` option has
 no effect in this mode.
 
-Make sure to arm in time: you do not go to the bus stop at 08:22 if you know
-the bus leaves at 08:22. A request that arrives on the beat still counts, but
-one that is a hair late waits for the next one.
+For a timed gate, a CV edge arriving one audio block after a grid crossing
+still counts for that beat. This lets a square or trigger from Sync LFO
+drive a gate on every beat. The gate opens when the edge arrives and ends
+on the original grid. Later requests wait for the next crossing. Requests
+during an active timed gate do not retrigger it.
