@@ -1,4 +1,4 @@
-/* PATCH v9. Main loop only. The caller owns a full aligned SD image. Only
+/* Private PATCHMID operations. Main loop only. The caller owns a full aligned SD image. Only
  * the prefix image[0] words long travels on the wire. No slot operations. */
 #ifndef ZPATCH_H
 #define ZPATCH_H
@@ -86,7 +86,7 @@ struct zpatch_cv {
     uint8_t input;
 };
 
-struct zoib_PATCH_v9 {
+struct patch_ops {
     zoib_result (*capture)(unsigned *image);
     /* Record a guard at the start of reception. No lock during transfer. */
     zoib_result (*begin)(void);
@@ -111,5 +111,6 @@ struct zoib_PATCH_v9 {
     zoib_result (*observe)(struct zpatch_observation *);
     zoib_result (*cv)(struct zpatch_port, unsigned revision, struct zpatch_cv *);
 };
+extern struct patch_ops patch_graph_ops;
 
 #endif

@@ -4,9 +4,7 @@
 
 Compare **Direct** and **Phase** on the same dry guitar recording. Phase is
 opt-in and reuses each FFT peak's complex I/Q values. No separate phase
-splitter or extra FFT is required. The slot 62 reference uses the old
-Slope Filter ID. Rebuild that part of the patch for ID 17 before trying
-the v4 setup. The original slot and package on the device remain v3.
+splitter or extra FFT is required. Poly Pitch uses FID 193 and Slope Filter uses FID 192.
 
 Add `-DPITCHCV_BENCH` to the command in [test/pitchcv.c](../test/pitchcv.c)
 to repeat the synthetic comparison. Each mode gets 192 isolated E2 and A2

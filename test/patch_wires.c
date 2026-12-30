@@ -5,7 +5,7 @@
 #include <assert.h>
 #include <stddef.h>
 static const struct fw_wire_graph *fw_wire_graph;
-#include "../src/firmware/packages/system/patch/wires.c"
+#include "../src/firmware/packages/service/patchmid/wires.c"
 
 enum { LIMIT = ZPATCH_WORDS / 5 };
 static cable cables[LIMIT + 1];

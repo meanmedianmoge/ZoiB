@@ -84,8 +84,8 @@ static void panel_ports(zoib_patch *patch)
 
 int main(void)
 {
-    static const struct zoib_PATCH_v9 provider = {.observe = observe_patch, .param = set_param};
-    zpm_imports.graph = &provider;
+    static const struct patch_ops provider = {.observe = observe_patch, .param = set_param};
+    ops = &provider;
     bus = (struct loopback){ .dispatch = dispatch_patch, .clock_ms = 12345 };
     struct zoib_io io = loopback_io(&bus);
     zoib_session *s;

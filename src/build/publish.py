@@ -24,6 +24,20 @@ EXTRAS = OUT / 'extras'
 GUIDES = base.ROOT.parent / 'doc' / 'packages'
 
 
+# Reserved assignments for ZoiB releases.
+ZOIB_FIDS = range(192, 224)
+FID_OWNERS = {192: 'slope.zpk', 193: 'pitchcv.zpk'}
+
+
+def check_reserved_fid(filename: str, fid: int) -> None:
+    for assigned, owner in FID_OWNERS.items():
+        if filename == owner and fid != assigned:
+            raise ValueError(f'{filename}: expected function id {assigned}, got {fid}')
+    if fid in ZOIB_FIDS and FID_OWNERS.get(fid) != filename:
+        owner = FID_OWNERS.get(fid, 'future ZoiB modules')
+        raise ValueError(f'{filename}: function id {fid} is reserved for {owner}')
+
+
 def package_links(root, modules):
     for target in (zpk.BOOTSTRAP, *zpk.SERVICE_TARGETS):
         yield target, root / (target.name.lower() + '.elf')
@@ -86,6 +100,7 @@ def publish(a):
         artifacts[elf.stem] = artifact
         if artifact.module is not None:
             fid = artifact.module.fid
+            check_reserved_fid(name, fid)
             if fid in fids:
                 raise ValueError(f'{name}: function id {fid} is also used by {fids[fid]}')
             fids[fid] = name

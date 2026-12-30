@@ -2,9 +2,7 @@
 
 Mono Butterworth low-pass or high-pass with selectable 12, 24 or 48 dB/oct roll-off.
 
-Slope Filter uses function ID 17 (patch type 273). Earlier ZoiB builds
-used 15. Older patches using the previous ID can load the wrong
-module. Update both packages together and recreate affected patches.
+Slope Filter uses function ID 192 (patch type 448).
 
 ## Install and insert
 

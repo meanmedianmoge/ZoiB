@@ -26,7 +26,7 @@ static void start_gated(int voices, int lowest, int gates, int mode)
 {
     uint8_t opts[ZOIA_NOPTS];
     zmod_defaults(&zmod_rec_poly_pitch, opts);
-    assert(opts[POLYPHONY] == 0 && opts[LOWEST] == 3 && opts[7] == 16);
+    assert(opts[POLYPHONY] == 0 && opts[LOWEST] == 3 && opts[7] == 193);
     assert(RESOLUTION == 4 && FAST == 0 && opts[RESOLUTION] == FAST);
     assert(DETECTION == 5 && FUNDAMENTAL == 0 && opts[DETECTION] == FUNDAMENTAL);
     opts[POLYPHONY] = voices-1;

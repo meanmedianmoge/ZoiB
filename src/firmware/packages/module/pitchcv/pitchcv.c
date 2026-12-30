@@ -1110,7 +1110,7 @@ static void pitch_process(zinst_t *inst)
 }
 
 static const struct zmod_spec poly_pitch = {
-    .fid = 16,
+    .fid = 193,
     .quality = ZOIB_UGLY,
     .name = "Poly Pitch",
     .category = ZMOD_ANALYSIS,

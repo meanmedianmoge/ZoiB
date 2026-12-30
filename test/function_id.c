@@ -25,10 +25,10 @@ static void substitute_process(zinst_t *inst)
     ++calls;
 }
 
-/* Only the eight saved option bytes reach the proxy, including FID 17. */
+/* Only the eight saved option bytes reach the proxy, including FID 192. */
 static void load(const struct zmod *expected, unsigned substitute_calls)
 {
-    const uint8_t saved[ZOIA_NOPTS] = {0, 1, 1, 0, 0, 0, 0, 17};
+    const uint8_t saved[ZOIA_NOPTS] = {0, 1, 1, 0, 0, 0, 0, 192};
     zinst_t inst = {.desc = zmod_proxy_desc()};
     calls = 0;
     int count = inst.desc->init(&inst, saved);

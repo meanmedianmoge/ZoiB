@@ -28,8 +28,13 @@ enum phase { IDLE, DOWNLOAD, UPLOAD, ACTIVATING };
 
 struct {
     const struct zoib_MIDI_v2 *midi;
-    const struct zoib_PATCH_v9 *graph;
 } zpm_imports ZOIB_IMPORTS;
+
+#ifdef ZOIB_HOST
+static const struct patch_ops *ops;
+#else
+#define ops (&patch_graph_ops)
+#endif
 
 static struct {
     enum phase phase;
@@ -269,7 +274,7 @@ static zoib_result types(uint32_t previous, unsigned next_type)
 {
     struct type_page page = { .skip = next_type, .next = next_type };
     uint32_t generation;
-    zoib_result r = zpm_imports.graph->types(page_record, &page, &generation);
+    zoib_result r = ops->types(page_record, &page, &generation);
 
     if (r != ZOIB_OK) {
         return r;
@@ -291,13 +296,13 @@ static zoib_result snapshot(unsigned op)
         const struct zpatch_visitor visit = { node_record, jack_record, wire_record };
 
         s.length = 4;
-        return zpm_imports.graph->graph(&visit, 0, s.image);
+        return ops->graph(&visit, 0, s.image);
     }
     if (op == PARAMS) {
-        return zpm_imports.graph->params(collect, s.image);
+        return ops->params(collect, s.image);
     }
 
-    zoib_result r = zpm_imports.graph->capture(s.image);
+    zoib_result r = ops->capture(s.image);
     if (r != ZOIB_OK) {
         return r;
     }
@@ -313,7 +318,7 @@ static zoib_result snapshot(unsigned op)
  * status() only observes; stock advances the job at the graph hook. */
 static zoib_result activation_status(int *pending)
 {
-    zoib_result r = zpm_imports.graph->status(pending);
+    zoib_result r = ops->status(pending);
 
     if (r != ZOIB_OK || !*pending) {
         s.phase = IDLE;
@@ -370,7 +375,7 @@ static zoib_result start_transfer(uint8_t *p, unsigned op, const uint8_t *a, uns
     s.phase = IDLE;
     s.buffered = s.received = s.length = s.next_type = 0;
     if (op == BEGIN) {
-        r = zpm_imports.graph->begin();
+        r = ops->begin();
         if (r != ZOIB_OK) {
             return r;
         }
@@ -429,7 +434,7 @@ static zoib_result parameter(uint8_t *p, unsigned op, const uint8_t *a, unsigned
     }
 
     struct zpatch_param out;
-    zoib_result r = zpm_imports.graph->param(&address, extra ? &change : 0, &out);
+    zoib_result r = ops->param(&address, extra ? &change : 0, &out);
     if (r == ZOIB_OK) {
         *size = encode(p, &out);
     }
@@ -470,7 +475,7 @@ static zoib_result checked_set(uint8_t *p, const uint8_t *a, unsigned len, unsig
         .conditional = 1, .expected = zget_le(a + 12, 2), .value = zget_le(a + 14, 2)
     };
     struct zpatch_observation before, after;
-    zoib_result r = zpm_imports.graph->observe(&before);
+    zoib_result r = ops->observe(&before);
     if (r != ZOIB_OK) {
         return r;
     }
@@ -481,11 +486,11 @@ static zoib_result checked_set(uint8_t *p, const uint8_t *a, unsigned len, unsig
         return ZOIB_ECONFLICT;
     }
     struct zpatch_param out;
-    r = zpm_imports.graph->param(&address, &change, &out);
+    r = ops->param(&address, &change, &out);
     if (r != ZOIB_OK) {
         return r;
     }
-    r = zpm_imports.graph->observe(&after);
+    r = ops->observe(&after);
     if (r != ZOIB_OK) {
         return r;
     }
@@ -508,7 +513,7 @@ static zoib_result observe(uint8_t *p, const uint8_t *a, unsigned len, unsigned 
         return ZOIB_EINVAL;
     }
     struct zpatch_observation obs;
-    zoib_result r = zpm_imports.graph->observe(&obs);
+    zoib_result r = ops->observe(&obs);
     if (r != ZOIB_OK) {
         return r;
     }
@@ -561,7 +566,7 @@ static zoib_result edit_graph(uint8_t *p, const uint8_t *a, unsigned len, unsign
         return r;
     }
     int pending;
-    r = zpm_imports.graph->edit(&edit, &pending);
+    r = ops->edit(&edit, &pending);
     if (r != ZOIB_OK) {
         return r;
     }
@@ -680,7 +685,7 @@ static zoib_result transfer(uint8_t *p, unsigned op, const uint8_t *a, unsigned 
             return ZOIB_EINTEGRITY;
         }
         int pending;
-        zoib_result r = zpm_imports.graph->replace(s.image, s.length / 4, &pending);
+        zoib_result r = ops->replace(s.image, s.length / 4, &pending);
         if (r != ZOIB_OK) {
             return r;
         }
@@ -726,7 +731,7 @@ static zoib_result command(uint8_t *p, unsigned length, unsigned *size)
             return ZOIB_EINVAL;
         }
         unsigned revision;
-        zoib_result r = zpm_imports.graph->graph(0, 0, &revision);
+        zoib_result r = ops->graph(0, 0, &revision);
         if (r == ZOIB_OK) {
             zput_le(p, revision, 4);
             *size = 4;
@@ -748,7 +753,7 @@ static zoib_result command(uint8_t *p, unsigned length, unsigned *size)
         struct zpatch_port port;
         struct zpatch_cv sample;
         memcpy(&port, a + 4, 3);
-        zoib_result r = zpm_imports.graph->cv(port, zget_le(a, 4), &sample);
+        zoib_result r = ops->cv(port, zget_le(a, 4), &sample);
         if (r == ZOIB_OK) {
             p[0] = sample.input;
             zput_le(zput_le(p + 1, sample.input ? sample.knob : 0, 2), sample.signal, 4);

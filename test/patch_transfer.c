@@ -65,7 +65,7 @@ static zoib_result status(int *pending)
 
 static void boot(void)
 {
-    static const struct zoib_PATCH_v9 provider = {
+    static const struct patch_ops provider = {
         .capture = capture, .observe = observe_patch, .begin = begin,
         .replace = replace, .status = status
     };
@@ -74,7 +74,7 @@ static void boot(void)
     pedal.image[0] = 9; /* header, no modules, cables, pages or starred parameters */
     memcpy(pedal.image + 1, "Original", 8);
     memset(&s, 0, sizeof s);
-    zpm_imports.graph = &provider;
+    ops = &provider;
     zpm_imports.midi = &zoib_exports;
     assert(zoib_init(NULL) == ZOIB_OK);
     assert(patchmid_init(NULL) == ZOIB_OK);

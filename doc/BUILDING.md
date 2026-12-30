@@ -101,6 +101,16 @@ This C port draws on [zevv's v4 format](https://github.com/zevv/ZoiB/commit/5c09
 and [expanded hooks](https://github.com/zevv/ZoiB/commit/b1c9816). Package code
 runs with firmware privileges. Use only trusted packages built for this fork.
 
+### Module function IDs
+
+Reserve **192–223** for ZoiB-specific modules. Keep upstream IDs for shared
+modules where possible. The release build checks package filenames against
+`FID_OWNERS` in `src/build/publish.py` and rejects unassigned IDs in this
+range. Register new assignments there before building. This policy applies
+to the distribution and leaves the on-device byte format unchanged.
+
+Slope Filter uses ID 192 and branch-only Poly Pitch uses ID 193.
+
 ## Automated tests
 
 Run the host tests on Linux with GCC, GNU Make, Python 3 and the zlib development headers.
@@ -148,7 +158,7 @@ in `src/.obj/host/test/NAME/NAME.log` and prints it on failure.
   `fw_free` and `memset`. Keep other firmware calls in adapters.
 - `test/asset` checks the NAM and IR Room picker with simulated panel and SD
   callbacks, including saved options, read failures and patch changes mid-scan.
-- `test/submenu` runs PATCH with simulated stock screen callbacks and graph
+- `test/submenu` runs the PatchMid graph engine with simulated stock screen callbacks and graph
   maintenance. Verify the actual panel and encoder separately on hardware.
 
 GitHub Actions also runs the CLI tests on pushes and pull requests. To run

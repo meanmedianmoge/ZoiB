@@ -11,8 +11,6 @@ include $(service)/sdmidi/Makefile
 SDMIDI := $(call objects,$(PACKAGE),$(addprefix $(service)/sdmidi/,$(sources)))
 include $(service)/patchmid/Makefile
 PATCHMID := $(call objects,$(PACKAGE),$(addprefix $(service)/patchmid/,$(sources)))
-include $(system)/patch/Makefile
-PATCH := $(call objects,$(PACKAGE),$(addprefix $(system)/patch/,$(sources)))
 include $(system)/sram/Makefile
 SRAM := $(call objects,$(PACKAGE),$(addprefix $(system)/sram/,$(sources)))
 include $(system)/powf/Makefile
@@ -34,7 +32,7 @@ FS := $(PACKAGE)/$(service)/sdmidi/client.o
 FS_BACKEND := $(PACKAGE)/$(service)/sdmidi/fs.o
 include firmware/packages/module/Makefile
 
-PACKAGE_CODE := $(MONITOR) $(PANEL) $(SDMIDI) $(PATCHMID) $(PATCH) $(SRAM) $(POWF) $(UNITY) $(BASE_OBJS) \
+PACKAGE_CODE := $(MONITOR) $(PANEL) $(SDMIDI) $(PATCHMID) $(SRAM) $(POWF) $(UNITY) $(BASE_OBJS) \
                 $(MODULE_OBJS) $(ADAPTER_OBJS) $(ASSET) $(FS_BACKEND)
 PACKAGE_OBJS := $(PACKAGE_CODE) $(BOOTSTRAP) $(MODULE_ADAPTER) $(TIME_ADAPTER)
 $(ASSET): private BFIN_CFLAGS += -Ifirmware/packages/service/sdmidi
@@ -45,7 +43,7 @@ $(BOOTSTRAP) $(MODULE_ADAPTER): private BFIN_CFLAGS += -Ifirmware/boot
 $(PACKAGE_OBJS): private BFIN_CFLAGS += -fzero-initialized-in-bss -gdwarf-4
 $(PACKAGE_CODE): private BFIN_CFLAGS += -fno-jump-tables
 
-SERVICE_ELFS := $(addprefix $(PACKAGE)/,monitor.elf panel.elf sdmidi.elf patch.elf patchmid.elf sram.elf powf.elf unity.elf)
+SERVICE_ELFS := $(addprefix $(PACKAGE)/,monitor.elf panel.elf sdmidi.elf patchmid.elf sram.elf powf.elf unity.elf)
 $(PACKAGE)/monitor.elf: $(MONITOR) $(service)/monitor/Makefile
 $(PACKAGE)/panel.elf: $(PANEL) $(service)/panel/Makefile
 $(PACKAGE)/sdmidi.elf: $(SDMIDI) $(service)/sdmidi/Makefile
@@ -53,7 +51,6 @@ $(PACKAGE)/patchmid.elf: $(PATCHMID) $(service)/patchmid/Makefile
 $(PACKAGE)/sram.elf: $(SRAM) $(system)/sram/Makefile
 $(PACKAGE)/powf.elf: $(POWF) $(system)/powf/Makefile
 $(PACKAGE)/unity.elf: $(UNITY) $(system)/unity/Makefile
-$(PACKAGE)/patch.elf: $(PATCH) $(system)/patch/Makefile
 $(PACKAGE)/zbase.elf: $(BOOTSTRAP) $(BASE_OBJS) $(FS_BACKEND) $(system)/zbase/Makefile
 $(MODULE_ELFS) $(PACKAGE)/zbase.elf: firmware/boot/zpk-module.ld
 $(SERVICE_ELFS): firmware/boot/zpk.ld

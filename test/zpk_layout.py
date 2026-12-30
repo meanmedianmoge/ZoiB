@@ -8,8 +8,27 @@ from unittest.mock import patch
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src/build'))
+import publish
 import wire
 import zpk
+
+
+class ModuleIds(unittest.TestCase):
+    def test_zoib_reservations(self):
+        for fid in range(192, 224):
+            with self.subTest(fid=fid), self.assertRaisesRegex(ValueError, 'reserved'):
+                publish.check_reserved_fid('other.zpk', fid)
+        for fid in (191, 224, 255):
+            publish.check_reserved_fid('other.zpk', fid)
+
+    def test_reserved_owners(self):
+        for module, active, reserved in [('slope', 17, 192), ('pitchcv', 16, 193)]:
+            name = zpk.module_target(module).filename
+            with self.assertRaisesRegex(ValueError, "expected function id"):
+                publish.check_reserved_fid(name, active)
+            publish.check_reserved_fid(name, reserved)
+            with self.assertRaisesRegex(ValueError, 'expected function id'):
+                publish.check_reserved_fid(name, 193 if reserved == 192 else 192)
 
 
 class Layout(unittest.TestCase):

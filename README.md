@@ -20,8 +20,8 @@ from 2.5.1. If you already have that build, only the SD files need updating.
 
 The v4 loader rejects v3 packages. Rebuild third-party modules before using
 them. To roll back, restore the backed-up loader and packages together.
-The [I/Q](doc/packages/iq.md) and [Slope Filter](doc/packages/slope.md)
-IDs have swapped. Recreate any affected test patches before use.
+Live editing uses [PatchMid](doc/packages/patchmid.md). Remove any standalone
+`patch.zpk` before rebooting.
 
 See the [setup guide](doc/README.md) for first installation, MIDI setup
 and the CLI. IR Room uses compiled `.ZIR` files. To prepare a WAV, run
@@ -32,6 +32,7 @@ Modules
 - Repitch, an updated pitch shifter with micro-shift and up to +/- 5 octaves
 - Slope Filter, an updated LPF/HPF with 12, 24, and 48 dB/oct slopes (stock uses 6)
 - Sync LFO & Transport MIDI
+- [Sync Gate](doc/packages/syncgate.md), experimental quantized gates and start/end triggers
 - NAM A2 Lite, an amp and (drive) pedal modeler
 - IR Convolution, an IR loader/convolutional reverb
 - [I/Q](doc/packages/iq.md), an experimental mono phase splitter for frequency shifting and waveshaping

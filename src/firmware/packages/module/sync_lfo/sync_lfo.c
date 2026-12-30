@@ -63,7 +63,9 @@ static void sync_process(zinst_t *inst)
     }
 
     unsigned id = ZTIME_ID(inst->opt[ZTIME_ID_OPT]);
-    struct ztime_grid_sample grid = ztime_grid_read(t, id, rv, inst->opt);
+    struct ztime_sample sample;
+    struct ztime_grid_sample grid = ztime_grid_read(t, id, rv, inst->opt[ZTIME_NOTE_OPT],
+        (inst->opt[ZTIME_MUL_OPT] & 7u) + 1, (inst->opt[ZTIME_DIV_OPT] & 7u) + 1, &sample);
     uint32_t cv = 0;
 
     if (grid.status == ZTIME_MATCH) {

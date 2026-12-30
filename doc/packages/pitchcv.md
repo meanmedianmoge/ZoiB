@@ -10,10 +10,7 @@ Experimental pitch detector with one audio input and up to six pitch CVs with op
 
 ## Try it
 
-This build requires the ZPK v4 loader and matching packages (2.6.0).
-Poly Pitch keeps function ID 16. Slope Filter moved from 15 to 17
-and I/Q now uses 15. Recreate old Slope Filter instances and their
-connections before playing a migrated patch with I/Q installed.
+Poly Pitch uses function ID 193 (patch type 449).
 
 Copy `pitchcv.zpk` from `extras/` to `/ZOIB/` on a card with the matching
 ZBase. In the ZoiB picker, choose **Load modules from SD**, then insert

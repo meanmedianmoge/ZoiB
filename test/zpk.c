@@ -999,6 +999,37 @@ static zoib_result locked_subscription(const void *previous)
     return init_result;
 }
 
+TEST patchmid_subscribes_only_after_guard_check(void)
+{
+    const struct spec s = { .name = "PATCHMID", .hooks = {
+        { FW_SITE_GRAPH_TICK, ENTRY_GUARD, HANDLER, TRAMPOLINE } }, .nhook = 1 };
+    build(&pkg, &s);
+    trampoline(&pkg, TRAMPOLINE, FW_SITE_GRAPH_TICK);
+    ASSERT_RC(ZOIB_OK, load(&pkg));
+    struct zoib_hooks h = hooked();
+    struct zpk_contract c;
+    zpk_read_contract(pkg.b, &c);
+    const struct zoib_publication publication = { .id = 7 };
+    uint32_t *site = &stock_code[FW_SITE_GRAPH_TICK / 4];
+    site[0] = ZPK_ENTRY_OLD0;
+    site[1] = ZPK_ENTRY_OLD1;
+    site[2] = 0;
+    inits = 0;
+    ASSERT_RC(ZOIB_EGUARD, zoib_bind(&publication, &c, NULL, locked_subscription, &h, NULL));
+    ASSERT_EQ(0, inits);
+    site[2] = ENTRY_GUARD;
+    init_result = ZOIB_EBUSY;
+    ASSERT_RC(ZOIB_EBUSY, zoib_bind(&publication, &c, NULL, locked_subscription, &h, NULL));
+    ASSERT_EQ(1, inits);
+    ASSERT_EQ(ZPK_ENTRY_OLD0, site[0]);
+    ASSERT_EQ(0, fake_resident.published);
+    init_result = ZOIB_OK;
+    ASSERT_RC(ZOIB_OK, zoib_bind(&publication, &c, NULL, locked_subscription, &h, NULL));
+    ASSERT_EQ(2, inits);
+    ASSERT_EQ(zoib_branch(ZOIB_JUMP, FW_SITE_GRAPH_TICK, BASE + HANDLER), site[0]);
+    PASS();
+}
+
 TEST jack_buffers_require_a_successful_heap_commit(void)
 {
     const struct spec s = { .name = "SRAM", .hooks = {
@@ -1125,6 +1156,7 @@ SUITE(binding)
     RUN_TEST(bind_of_an_active_export_is_refused);
     RUN_TEST(guard_refusal_comes_before_init);
     RUN_TEST(conditional_commit_is_after_the_last_refusal);
+    RUN_TEST(patchmid_subscribes_only_after_guard_check);
     RUN_TEST(jack_buffers_require_a_successful_heap_commit);
     RUN_TEST(init_refusal_keeps_its_result_or_is_invalid);
 }

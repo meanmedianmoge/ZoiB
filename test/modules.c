@@ -11,12 +11,12 @@ enum { TRANSPORT_TEMPO, TRANSPORT_RUN, TRANSPORT_RESET };
 enum { SYNC_LFO_OUT };
 enum { SLOPE_IN, SLOPE_CUTOFF, SLOPE_LEGACY_OUT, SLOPE_RESONANCE, SLOPE_OUT };
 
-static zinst_t *pitch, *transport, *lfo, *filter;
+static zinst_t *pitch, *transport, *lfo, *gate, *filter;
 
 static void setup(void *udata)
 {
     (void)udata;
-    pitch = transport = lfo = filter = NULL;
+    pitch = transport = lfo = gate = filter = NULL;
 }
 
 static void teardown(void *udata)
@@ -25,6 +25,7 @@ static void teardown(void *udata)
     zhost_destroy(pitch);
     zhost_destroy(transport);
     zhost_destroy(lfo);
+    zhost_destroy(gate);
     zhost_destroy(filter);
 }
 
@@ -197,6 +198,7 @@ TEST slope_legacy_output_matches_zero_resonance(void)
     double old_gain, new_gain, boosted;
     ASSERT_RC(ZOIB_OK, zhost_create(SLOPE, legacy, 3, &filter));
     CHECK_CALL(gain_at(SLOPE_LEGACY_OUT, 1000, &old_gain));
+    zhost_destroy(gate);
     zhost_destroy(filter);
     filter = NULL;
     ASSERT_RC(ZOIB_OK, zhost_create(SLOPE, NULL, 0, &filter));
@@ -241,6 +243,254 @@ SUITE(slope_filter)
     RUN_TEST(slope_legacy_output_matches_zero_resonance);
 }
 
+/* Sync Gate. Run the readers on opposite sides of the Transport callback.
+ * Check all three outputs on every block, including pulse width. */
+enum TestNote { Quarter, Bar, Whole, Half, Eighth, Sixteenth, ThirtySecond, Immediate };
+enum { HIGH = 0x40000000, ON = 1, BEGIN_GATE = 3, END_GATE = 4 };
+
+static enum greatest_test_res blocks(unsigned n, int32_t request, unsigned expected, int pulse)
+{
+    ASSERT_RC(ZOIB_OK, zhost_write_cv(gate, 0, request));
+    while (n--) {
+        ASSERT_RC(ZOIB_OK, zhost_time_begin_block());
+        ASSERT_RC(ZOIB_OK, zhost_process(gate));
+        if (transport) ASSERT_RC(ZOIB_OK, zhost_process(transport));
+        ASSERT_RC(ZOIB_OK, zhost_process(lfo));
+        int32_t cv;
+        ASSERT_RC(ZOIB_OK, zhost_read_cv(lfo, 0, &cv));
+        ASSERT_EQ(pulse ? INT32_MAX : 0, cv);
+        for (int j = 0; j < 3; ++j) {
+            ASSERT_RC(ZOIB_OK, zhost_read_cv(gate, j + 1, &cv));
+            ASSERT_EQ((expected & (1u << j)) ? INT32_MAX : 0, cv);
+        }
+    }
+    PASS();
+}
+
+/* 300 BPM: 150 blocks per quarter. Prime through position zero. */
+static enum greatest_test_res timeline(enum TestNote grid, enum TestNote duration, int count_index, int seven)
+{
+    int meter[] = {seven ? 6 : 3, seven ? 2 : 1, 5};
+    int wave[] = {(int)(grid == Immediate ? Quarter : grid), 0, 0, 3, 5};
+    int opts[] = {5, (int)grid, (int)duration, count_index};
+    ASSERT_RC(ZOIB_OK, zhost_create(TRANSPORT, meter, 3, &transport));
+    ASSERT_RC(ZOIB_OK, zhost_write_knob(transport, TRANSPORT_TEMPO, 65535));
+    ASSERT_RC(ZOIB_OK, zhost_create(SYNC_LFO, wave, 5, &lfo));
+    ASSERT_RC(ZOIB_OK, zhost_create(SYNC_GATE, opts, 4, &gate));
+    CHECK_CALL(blocks(2, 0, 0, 0));
+    PASS();
+}
+
+TEST gate_tracks_lfo(enum TestNote note, unsigned ticks)
+{
+    CHECK_CALL(timeline(note, note, 1, 1));
+    /* Four successive boundaries, including fractional-block periods. */
+    for (unsigned i = 0; i < 2; ++i) {
+        unsigned before = (2 * i * ticks + 299) / 300;
+        unsigned start = ((2 * i + 1) * ticks + 299) / 300;
+        unsigned end = ((2 * i + 2) * ticks + 299) / 300;
+        CHECK_CALL(blocks(start - before - 1, 0, 0, 0));
+        CHECK_CALL(blocks(1, HIGH, BEGIN_GATE, 1));
+        CHECK_CALL(blocks(end - start - 1, 0, ON, 0));
+        CHECK_CALL(blocks(1, 0, END_GATE, 1));
+    }
+    PASS();
+}
+
+TEST level_samples_only_at_boundaries(void)
+{
+    CHECK_CALL(timeline(Quarter, Quarter, 0, 0));
+    CHECK_CALL(blocks(148, HIGH, 0, 0));
+    CHECK_CALL(blocks(1, 0, 0, 0));
+    CHECK_CALL(blocks(1, HIGH - 1, 0, 1));
+    CHECK_CALL(blocks(149, HIGH, 0, 0)); /* one block late */
+    CHECK_CALL(blocks(1, HIGH, BEGIN_GATE, 1));
+    CHECK_CALL(blocks(149, 0, ON, 0));
+    CHECK_CALL(blocks(1, 0, END_GATE, 1));
+    PASS();
+}
+
+TEST second_edge_on_boundary_still_starts_gate(void)
+{
+    CHECK_CALL(timeline(Quarter, Eighth, 1, 0));
+    CHECK_CALL(blocks(1, HIGH, 0, 0));
+    CHECK_CALL(blocks(148, 0, 0, 0));
+    CHECK_CALL(blocks(1, HIGH, BEGIN_GATE, 1));
+    CHECK_CALL(blocks(74, 0, ON, 0));
+    CHECK_CALL(blocks(1, 0, END_GATE, 0));
+    PASS();
+}
+
+TEST repeated_requests_neither_cancel_nor_retrigger(void)
+{
+    CHECK_CALL(timeline(Quarter, Eighth, 1, 0));
+    CHECK_CALL(blocks(1, HIGH, 0, 0));
+    CHECK_CALL(blocks(73, 0, 0, 0));
+    CHECK_CALL(blocks(1, HIGH, 0, 0));
+    CHECK_CALL(blocks(74, 0, 0, 0));
+    CHECK_CALL(blocks(1, 0, BEGIN_GATE, 1));
+    CHECK_CALL(blocks(74, HIGH, ON, 0));
+    CHECK_CALL(blocks(1, HIGH, END_GATE, 0));
+    CHECK_CALL(blocks(74, HIGH, 0, 0));
+    CHECK_CALL(blocks(1, HIGH, 0, 1));
+    PASS();
+}
+
+TEST bar_from_beat_four_lasts_four_quarters(void)
+{
+    CHECK_CALL(timeline(Quarter, Bar, 1, 0));
+    for (int beat = 1; beat <= 7; ++beat) {
+        CHECK_CALL(blocks(149, 0, beat > 3 ? ON : 0, 0));
+        unsigned expected = beat < 3 ? 0 : beat == 3 ? BEGIN_GATE : beat == 7 ? END_GATE : ON;
+        CHECK_CALL(blocks(1, beat == 3 ? HIGH : 0, expected, 1));
+    }
+    PASS();
+}
+
+TEST bar_gate_follows_meter_change(void)
+{
+    CHECK_CALL(timeline(Bar, Bar, 2, 0));
+    CHECK_CALL(blocks(599, 0, 0, 0));
+    CHECK_CALL(blocks(1, HIGH, BEGIN_GATE, 1));
+    transport->opt[0] = 6;
+    transport->opt[1] = 2;
+    CHECK_CALL(blocks(599, 0, ON, 0));
+    CHECK_CALL(blocks(1, 0, ON, 1)); /* first 7/8 downbeat */
+    CHECK_CALL(blocks(524, 0, ON, 0));
+    CHECK_CALL(blocks(1, 0, END_GATE, 1));
+    PASS();
+}
+
+TEST immediate_gate_uses_position_not_block_count(void)
+{
+    CHECK_CALL(timeline(Immediate, Eighth, 1, 0));
+    CHECK_CALL(blocks(1, HIGH, BEGIN_GATE, 0));
+    CHECK_CALL(blocks(24, 0, ON, 0));
+    ASSERT_RC(ZOIB_OK, zhost_write_knob(transport, TRANSPORT_TEMPO, 0));
+    /* One published 300 BPM step remains, then 50 * 300 ticks at 20 BPM. */
+    CHECK_CALL(blocks(750, 0, ON, 0));
+    CHECK_CALL(blocks(1, 0, END_GATE, 0));
+    PASS();
+}
+
+TEST stop_ends_the_gate(void)
+{
+    CHECK_CALL(timeline(Immediate, Quarter, 1, 0));
+    CHECK_CALL(blocks(1, HIGH, BEGIN_GATE, 0));
+    ASSERT_RC(ZOIB_OK, zhost_write_knob(transport, TRANSPORT_RUN, 0));
+    CHECK_CALL(blocks(1, HIGH, ON, 0));
+    CHECK_CALL(blocks(1, HIGH, END_GATE, 0));
+    CHECK_CALL(blocks(1, HIGH, 0, 0));
+    PASS();
+}
+
+/* Start at zero, so that the elapsed position cannot reach the length. */
+TEST reset_ends_the_gate(void)
+{
+    CHECK_CALL(timeline(Quarter, Quarter, 1, 0));
+    CHECK_CALL(blocks(1, HIGH, 0, 0));
+    ASSERT_RC(ZOIB_OK, zhost_write_cv(transport, TRANSPORT_RESET, HIGH));
+    CHECK_CALL(blocks(1, 0, 0, 0));
+    CHECK_CALL(blocks(1, 0, BEGIN_GATE, 1));
+    ASSERT_RC(ZOIB_OK, zhost_write_cv(transport, TRANSPORT_RESET, 0));
+    CHECK_CALL(blocks(10, 0, ON, 0));
+    ASSERT_RC(ZOIB_OK, zhost_write_cv(transport, TRANSPORT_RESET, HIGH));
+    CHECK_CALL(blocks(1, 0, ON, 0));
+    CHECK_CALL(blocks(1, 0, END_GATE, 1));
+    CHECK_CALL(blocks(1, 0, 0, 0));
+    PASS();
+}
+
+TEST lost_time_ends_the_gate(void)
+{
+    CHECK_CALL(timeline(Immediate, Quarter, 1, 0));
+    CHECK_CALL(blocks(1, HIGH, BEGIN_GATE, 0));
+    zhost_destroy(transport);
+    transport = NULL;
+    CHECK_CALL(blocks(1, HIGH, END_GATE, 0));
+    CHECK_CALL(blocks(1, HIGH, 0, 0));
+    PASS();
+}
+
+/* A block that the gate misses is no event; the end follows the position. */
+TEST skipped_block_keeps_the_gate(void)
+{
+    CHECK_CALL(timeline(Immediate, Eighth, 1, 0));
+    CHECK_CALL(blocks(1, HIGH, BEGIN_GATE, 0));
+    ASSERT_RC(ZOIB_OK, zhost_time_begin_block());
+    ASSERT_RC(ZOIB_OK, zhost_process(transport));
+    ASSERT_RC(ZOIB_OK, zhost_process(lfo));
+    CHECK_CALL(blocks(73, 0, ON, 0));
+    CHECK_CALL(blocks(1, 0, END_GATE, 0));
+    PASS();
+}
+
+TEST option_edit_discards_armed_request(void)
+{
+    CHECK_CALL(timeline(Quarter, Eighth, 1, 0));
+    CHECK_CALL(blocks(1, HIGH, 0, 0));
+    gate->opt[3] = 2;
+    CHECK_CALL(blocks(148, 0, 0, 0));
+    CHECK_CALL(blocks(1, 0, 0, 1));
+    PASS();
+}
+
+TEST reset_starts_armed_request_at_zero(void)
+{
+    CHECK_CALL(timeline(Quarter, Eighth, 1, 0));
+    CHECK_CALL(blocks(10, 0, 0, 0));
+    CHECK_CALL(blocks(1, HIGH, 0, 0));
+    ASSERT_RC(ZOIB_OK, zhost_write_cv(transport, TRANSPORT_RESET, HIGH));
+    CHECK_CALL(blocks(1, 0, 0, 0));
+    CHECK_CALL(blocks(1, 0, BEGIN_GATE, 1));
+    CHECK_CALL(blocks(74, 0, ON, 0));
+    CHECK_CALL(blocks(1, 0, END_GATE, 0));
+    PASS();
+}
+
+/* Arm while stopped, reset, then start: the gate starts at zero. */
+TEST armed_request_waits_for_the_start(void)
+{
+    CHECK_CALL(timeline(Quarter, Eighth, 1, 0));
+    ASSERT_RC(ZOIB_OK, zhost_write_knob(transport, TRANSPORT_RUN, 0));
+    CHECK_CALL(blocks(2, 0, 0, 0));
+    CHECK_CALL(blocks(1, HIGH, 0, 0));
+    ASSERT_RC(ZOIB_OK, zhost_write_cv(transport, TRANSPORT_RESET, HIGH));
+    CHECK_CALL(blocks(200, 0, 0, 0));
+    ASSERT_RC(ZOIB_OK, zhost_write_knob(transport, TRANSPORT_RUN, 65535));
+    CHECK_CALL(blocks(1, 0, 0, 0));
+    CHECK_CALL(blocks(1, 0, BEGIN_GATE, 1));
+    CHECK_CALL(blocks(74, 0, ON, 0));
+    CHECK_CALL(blocks(1, 0, END_GATE, 0));
+    PASS();
+}
+
+SUITE(sync_gate)
+{
+    SET_SETUP(setup, NULL);
+    SET_TEARDOWN(teardown, NULL);
+    RUN_TESTp(gate_tracks_lfo, Quarter, 45000);
+    RUN_TESTp(gate_tracks_lfo, Bar, 157500);
+    RUN_TESTp(gate_tracks_lfo, Whole, 180000);
+    RUN_TESTp(gate_tracks_lfo, Half, 90000);
+    RUN_TESTp(gate_tracks_lfo, Eighth, 22500);
+    RUN_TESTp(gate_tracks_lfo, Sixteenth, 11250);
+    RUN_TESTp(gate_tracks_lfo, ThirtySecond, 5625);
+    RUN_TEST(level_samples_only_at_boundaries);
+    RUN_TEST(second_edge_on_boundary_still_starts_gate);
+    RUN_TEST(repeated_requests_neither_cancel_nor_retrigger);
+    RUN_TEST(bar_from_beat_four_lasts_four_quarters);
+    RUN_TEST(bar_gate_follows_meter_change);
+    RUN_TEST(immediate_gate_uses_position_not_block_count);
+    RUN_TEST(stop_ends_the_gate);
+    RUN_TEST(reset_ends_the_gate);
+    RUN_TEST(lost_time_ends_the_gate);
+    RUN_TEST(skipped_block_keeps_the_gate);
+    RUN_TEST(option_edit_discards_armed_request);
+    RUN_TEST(reset_starts_armed_request_at_zero);
+    RUN_TEST(armed_request_waits_for_the_start);
+}
+
 GREATEST_MAIN_DEFS();
 
 int main(int argc, char **argv)
@@ -248,6 +498,7 @@ int main(int argc, char **argv)
     GREATEST_MAIN_BEGIN();
     RUN_SUITE(repitch);
     RUN_SUITE(sync_lfo);
+    RUN_SUITE(sync_gate);
     RUN_SUITE(slope_filter);
     GREATEST_MAIN_END();
 }

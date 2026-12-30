@@ -45,7 +45,7 @@ zoib_result live_init(struct live_bridge *b, int fid, const int *opts, size_t co
 
     /* The bridge runs one module, not a Transport graph. In particular a
      * JACK float connection is not the native opaque handle wire contract. */
-    if (fid == ZTIME_TRANSPORT_FID || fid == ZTIME_SYNC_LFO_FID) {
+    if (fid == ZTIME_TRANSPORT_FID || fid == ZTIME_SYNC_LFO_FID || fid == ZTIME_SYNC_GATE_FID) {
         return ZOIB_ENOTSUP;
     }
     if (zhost_block_size() != ZOIA_BLOCK) {
