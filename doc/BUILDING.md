@@ -143,6 +143,25 @@ ZIP permissions, port parsing and MIDI packets. A virtual CoreMIDI
 pair tests discovery, ping, timeout and panel control without sending to
 hardware. Only this last test skips when the MIDI server is unavailable.
 
+### macOS queue fallback
+
+GitHub-hosted Macs get the first attempt. For owner pushes to this
+repository's `master`, a private agent can pick up verification when a Mac
+job has waited at least 30 seconds without a runner or steps. The Mac must
+be awake with its user logged in. The agent checks every 15 seconds.
+Pull requests, other branches and public manual runs stay hosted.
+
+One temporary runner tests the exact master commit on native Apple Silicon
+and under Rosetta with an x86_64 build. Both runs must pass virtual CoreMIDI.
+The fallback CLI artifact is available in the private run. The public commit
+status links to the original hosted attempt.
+
+After a local pass, the agent waits for all other jobs to pass before
+cancelling an unassigned queue wait. It reruns **Select macOS verification**
+and its dependents. The selector checks the owner-issued result against the
+same commit, run and preceding attempt. A test that started and failed on
+GitHub cannot be replaced by the local result.
+
 Run `make -C src test-windows` with 64-bit Wine to test the Windows CLI
 and mock WinMM driver offline. The mock reports individual tests for
 platform I/O, MIDI ports and timed stdin. To isolate a failure, run
