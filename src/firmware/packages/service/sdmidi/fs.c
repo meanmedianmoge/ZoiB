@@ -27,6 +27,8 @@ enum phase {
     WAIT_OPEN,
     WAIT_CREATE,
     WAIT_TRUNCATE,
+    WAIT_MARK,
+    WAIT_FLUSH,
     READ_NEXT,
     WAIT_READ,
     WRITE_NEXT,
@@ -79,6 +81,13 @@ static struct {
     enum lfn lfn;
     int lfn_first;
     unsigned char lfn_slot[32];
+    unsigned lfn_lba;
+    /* REMOVE scans to the end before mutating a unique short-name match.
+     * A case-only VFAT slot may be in a different, nonadjacent cluster. */
+    unsigned match_lba;
+    unsigned prefix_lba;
+    int matched, prefix;
+    unsigned char prefix_slot[32];
 
     /* The callback writes done last. */
     void *result;
@@ -92,10 +101,21 @@ static struct {
 
 static unsigned cycles(void)
 {
+#ifdef ZOIB_HOST
+    return 0;
+#else
     unsigned c;
 
     __asm__ volatile("%0 = CYCLES;" : "=d"(c));
     return c;
+#endif
+}
+
+static void sync_io(void)
+{
+#ifndef ZOIB_HOST
+    __asm__ volatile("ssync;" : : : "memory");
+#endif
 }
 
 static int present(void)
@@ -293,7 +313,7 @@ static void arm(enum phase phase)
     s.phase = phase;
     s.done = 0;
     s.started = cycles();
-    __asm__ volatile("ssync;" : : : "memory");
+    sync_io();
 }
 
 static void publish(void *result, unsigned count, unsigned status)
@@ -301,7 +321,7 @@ static void publish(void *result, unsigned count, unsigned status)
     s.result = result;
     s.result_count = count;
     s.status = status;
-    __asm__ volatile("ssync;" : : : "memory");
+    sync_io();
     s.done = 1;
 }
 
@@ -377,7 +397,8 @@ static int creatable(void)
 
 zoib_result zsd_open(zsd_owner owner, const char *name, zsd_fs_mode mode)
 {
-    if (mode != ZSD_FS_READ && mode != ZSD_FS_CREATE && mode != ZSD_FS_TRUNCATE) {
+    if (mode != ZSD_FS_READ && mode != ZSD_FS_CREATE && mode != ZSD_FS_TRUNCATE &&
+        mode != ZSD_FS_REMOVE) {
         return ZOIB_EINVAL;
     }
 
@@ -589,6 +610,7 @@ static zoib_result scan_entries(void)
                 copy(s.lfn_slot, e, sizeof(s.lfn_slot));
             if (s.lfn == LFN_NONE && e[0] == 0x41 && s.lfn_first) {
                 s.lfn = LFN_SINGLE;
+                s.lfn_lba = s.lba;
             } else {
                 s.lfn = LFN_REJECT;
             }
@@ -607,10 +629,11 @@ static zoib_result scan_entries(void)
              * passed to stock lookup for a matching short alias. */
             if ((attr & ~allowed) ||
                 (s.lfn != LFN_NONE && (s.lfn != LFN_SINGLE || !lfn_checksum_matches(e) ||
-                                      !lfn_name_matches(s.name)))) {
+                                      !lfn_name_matches(s.mode == ZSD_FS_REMOVE ? 0 : s.name)))) {
                 return s.mode == ZSD_FS_READ ? ZOIB_ENOENT : ZOIB_EINVAL;
             }
 
+            if (s.mode == ZSD_FS_REMOVE && s.matched) return ZOIB_EINVAL;
             s.slot = i;
             s.file_size = le(e + 28, 4);
             s.file_cluster = (le(e + 20, 2) << 16) | le(e + 26, 2);
@@ -619,6 +642,19 @@ static zoib_result scan_entries(void)
             }
             if ((s.file_cluster || s.file_size) && !valid_cluster(s.file_cluster)) {
                 return ZOIB_EIO;
+            }
+
+            if (s.mode == ZSD_FS_REMOVE) {
+                s.matched = 1;
+                s.match_lba = s.lba;
+                s.prefix = s.lfn == LFN_SINGLE;
+                if (s.prefix) {
+                    s.prefix_lba = s.lfn_lba;
+                    copy(s.prefix_slot, s.lfn_slot, sizeof s.prefix_slot);
+                }
+                s.lfn = LFN_NONE;
+                s.lfn_first = 0;
+                continue;
             }
 
             if (s.lfn == LFN_NONE && s.key[8] == ' ') {
@@ -634,6 +670,9 @@ static zoib_result scan_entries(void)
             arm(WAIT_OPEN);
             return submit(fw_fs_open(s.dir, s.name, file_done));
         }
+
+        if (s.mode == ZSD_FS_REMOVE && s.lfn_first && lfn_name_matches(0))
+            return ZOIB_EINVAL; /* same display name, different short alias */
 
         /* Stock omits hidden/system LFNs. Reject an actual or ambiguous
          * collision while allowing unrelated metadata such as AppleDouble. */
@@ -660,6 +699,20 @@ static zoib_result scan_entries(void)
     return scan_sector();
 
 absent:
+    if (s.mode == ZSD_FS_REMOVE) {
+        if (!s.matched) return ZOIB_ENOENT;
+        s.lba = s.match_lba;
+        if (s.prefix) {
+            copy(s.lfn_slot, s.prefix_slot, sizeof s.lfn_slot);
+            if (!lfn_name_matches(s.name)) return ZOIB_EINVAL;
+        } else if (s.key[8] == ' ') {
+            unsigned n = 0;
+            while (s.name[n]) ++n;
+            s.name[n] = '.';
+        }
+        arm(WAIT_OPEN);
+        return submit(fw_fs_open(s.dir, s.name, file_done));
+    }
     if (s.mode == ZSD_FS_READ) {
         return ZOIB_ENOENT;
     }
@@ -739,6 +792,49 @@ static zoib_result opened(void)
     return finish(ZOIB_OK);
 }
 
+/* Stock cache callbacks carry no error argument. As in stock rename,
+ * clear the optional long slot before the short one, and flush each sector.
+ * Only reuse the directory location after validating the cached entry. */
+static void cache_written(void)
+{
+    publish(0, 0, !fw_sd_ready());
+}
+
+static zoib_result mark_sector(void)
+{
+    arm(WAIT_MARK);
+    fw_cache_read(s.prefix ? s.prefix_lba : s.lba, cache_written);
+    return ZOIB_OK;
+}
+
+static zoib_result emptied(void)
+{
+    return s.mode == ZSD_FS_REMOVE ? mark_sector() : opened();
+}
+
+static zoib_result mark_slots(void)
+{
+    unsigned lba = s.prefix ? s.prefix_lba : s.lba;
+    if (s.status || fw_sd_cache_lba != lba) return quarantine();
+
+    unsigned char *cache = (unsigned char *)fw_sd_cache;
+    unsigned char *prefix = cache + 32 * ((s.slot + 15) % 16);
+    unsigned char *entry = cache + 32 * s.slot;
+    if (s.prefix && !same((const char *)prefix, (const char *)s.prefix_slot, 32))
+        return quarantine();
+    if (lba == s.lba) {
+        if (!same((const char *)entry, s.key, 11) || (entry[11] & ~0x20u) ||
+            le(entry + 20, 2) || le(entry + 26, 2) || le(entry + 28, 4))
+            return quarantine();
+    }
+    if (s.prefix) prefix[0] = 0xe5;
+    if (lba == s.lba) entry[0] = 0xe5;
+    fw_fs_dirty = 1;
+    arm(WAIT_FLUSH);
+    fw_cache_flush(cache_written);
+    return ZOIB_OK;
+}
+
 static zoib_result poll_step(void)
 {
     if (fw_ipend != 0x8000u) {
@@ -766,7 +862,7 @@ static zoib_result poll_step(void)
             return cycles() - s.started >= CALLBACK_CYCLES ? quarantine() : ZOIB_OK;
         }
 
-        __asm__ volatile("ssync;" : : : "memory");
+        sync_io();
         if (fw_fs_dirty || !mounted()) {
             return quarantine();
         }
@@ -790,6 +886,7 @@ static zoib_result poll_step(void)
             s.scans = s.in_cluster = 0;
             s.lfn = LFN_NONE;
             s.lfn_first = 0;
+            s.matched = s.prefix = 0;
             return scan_sector();
         }
 
@@ -842,9 +939,9 @@ static zoib_result poll_step(void)
             return quarantine();
         }
 
-        s.sector = fw_alloc(2, SECTOR);
-        if (!s.sector) {
-            return release(ZOIB_ENOMEM);
+        if (s.mode != ZSD_FS_REMOVE) {
+            s.sector = fw_alloc(2, SECTOR);
+            if (!s.sector) return release(ZOIB_ENOMEM);
         }
         if (s.mode == ZSD_FS_READ) {
             return opened();
@@ -853,7 +950,7 @@ static zoib_result poll_step(void)
             return release(ZOIB_EIO);
         }
         if (!s.file->size) { /* Preflight also verified that cluster is zero. */
-            return opened();
+            return emptied();
         }
 
         arm(WAIT_TRUNCATE);
@@ -865,7 +962,18 @@ static zoib_result poll_step(void)
             return quarantine();
         }
 
-        return opened();
+        return emptied();
+
+    case WAIT_MARK:
+        return mark_slots();
+
+    case WAIT_FLUSH:
+        if (s.status) return quarantine();
+        if (s.prefix && s.prefix_lba != s.lba) {
+            s.prefix = 0;
+            return mark_sector();
+        }
+        return release(ZOIB_OK);
 
     case READ_NEXT:
         if (!s.remain) {

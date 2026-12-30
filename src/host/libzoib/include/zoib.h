@@ -221,6 +221,11 @@ ZOIB_API zoib_result zoib_sd_get(zoib_sd *, const char *name, void *buffer, size
 ZOIB_API zoib_result zoib_sd_put(zoib_sd *, const char *name, const void *buffer, size_t size,
                                  int replace, size_t *acknowledged);
 
+/* Permanently delete one writable file from /ZOIB/. No wildcards.
+ * ENOENT if absent. Older SDMIDI returns ENOTSUP. After a lost reply,
+ * check the card before retrying. An interruption can leave an empty file. */
+ZOIB_API zoib_result zoib_sd_remove(zoib_sd *, const char *name);
+
 
 /* Assets: SD files compiled on the host
  * ======================================================================== */

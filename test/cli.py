@@ -16,6 +16,14 @@ ZOIB = Path(__file__).resolve().parents[1] / 'out/zoib'
 
 
 class OfflineTests:
+    def test_sd_remove_command(self):
+        self.assertIn(b'zoib sd rm [options] <name>', self.cli('help', 'sd', 'rm').stdout)
+        for args in ((), ('a', 'b'), ('../a',), ('*.ZIR',), ('dir/a.zir',)):
+            with self.subTest(args=args):
+                p = self.cli('sd', 'rm', *args, status=2)
+                self.assertIn(b'usage: zoib', p.stderr)
+        self.assertFalse(self.device.exists())
+
     def test_metrics_command(self):
         self.assertIn(b'zoib metrics [options] [<filter>]', self.cli('help', 'metrics').stdout)
         self.cli('metrics', 'sram', 'powf', status=2)
@@ -228,7 +236,7 @@ class Commands(OfflineTests, CommandTestCase):
         for command, text in (
                 (('reset',), b'unsaved edits'),
                 (('panel', 'display'), b'zoib panel display -f y4m | ffplay'),
-                (('live', 'run'), b'zoib live run 15 -o 0=1 -k 1=32768'),
+                (('live', 'run'), b'zoib live run 17 -o 0=1 -k 1=32768'),
                 (('patch',), b'grid for get and put')):
             with self.subTest(command=command):
                 self.assertIn(text, self.help(*command, '-h'))

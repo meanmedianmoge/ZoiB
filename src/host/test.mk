@@ -59,6 +59,9 @@ $(eval $(call host-test,zpk,../test/zpk.c $(TEST_ZPK_SRC),$(TEST_NATIVE) -I$(TES
 $(zpk_test_objs): $(TEST_DIR)/fwlayout/fwlayout.h
 
 $(eval $(call host-test,clock,../test/clock.c,-std=c11 -Ihost/libzoib/include,$(TEST_ZOIB)))
+TEST_SDK_MOCK := -std=c11 -Ihost/libzoib -Ihost/libzoib/include -ffunction-sections
+$(eval $(call host-test,inventory,../test/inventory.c host/libzoib/monitor.c $(ZPK_SRC),$(TEST_SDK_MOCK),$(TEST_GC) -lz))
+$(eval $(call host-test,sd-client,../test/sd-client.c host/libzoib/sd.c,$(TEST_SDK_MOCK),$(TEST_GC) -lz))
 $(eval $(call host-test,graph,../test/graph.c host/libzoib/patch/graph.c,-std=c11 -Ihost/libzoib -Ihost/libzoib/include -Ihost/libzoib/patch,))
 $(eval $(call host-test,ir,../test/ir.c host/libzoib/ir.c,-std=c11 -Ihost/libzoib -Ihost/libzoib/include,-lm))
 $(eval $(call host-test,reset,../test/reset.c host/libzoib/session.c host/libzoib/monitor.c shared/wire/zlink.c,$(TEST_NATIVE) -Ihost/libzoib/include -Ihost/libzoib -ffunction-sections,$(TEST_GC) -lz))
@@ -72,10 +75,12 @@ $(eval $(call host-test,display,../test/display.c host/libzoib/panel.c host/libz
 TEST_SDMIDI := firmware/packages/service/sdmidi
 TEST_SD := -std=c99 -DZOIB_HOST $(TEST_FW) -I$(TEST_SDMIDI)
 $(eval $(call host-test,sdmidi,../test/sdmidi.c $(TEST_SDMIDI)/service.c $(TEST_SDMIDI)/client.c $(LINK_SRC),$(TEST_SD) -Ihost/libzoib/include,$(TEST_ZOIB) -lz))
+$(eval $(call host-test,sd-remove,../test/sd-remove.c,$(TEST_SD),))
 $(eval $(call host-test,asset,../test/asset.c,$(TEST_SD) -Ifirmware/lib,))
 $(eval $(call host-test,load_sd,../test/load_sd.c,$(TEST_SD),))
 $(eval $(call host-test,resume,../test/resume.c,$(TEST_SD),))
 $(eval $(call host-test,powf,../test/powf.c,$(TEST_NATIVE),))
+$(eval $(call host-test,unity,../test/unity.c,$(TEST_NATIVE) -Ifirmware/lib,))
 $(eval $(call host-test,patch_wires,../test/patch_wires.c,-std=c11 $(TEST_FW),))
 $(eval $(call host-test,metrics,../test/metrics.c $(LINK_SRC),$(TEST_NATIVE) -Ihost/libzoib/include,$(TEST_ZOIB) -lz))
 $(eval $(call host-test,patchmid,../test/patchmid.c $(LINK_SRC),$(TEST_NATIVE) -Ihost/libzoib/include,$(TEST_ZOIB) -lz))

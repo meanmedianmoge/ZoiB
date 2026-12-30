@@ -74,8 +74,8 @@ class MacCLI(OfflineTests, CommandTestCase):
         self.assertIn(b'coremidi:INPUT_ID,OUTPUT_ID', manual)
         self.assertNotIn(b'/dev/snd', manual)
         self.assertNotIn(b'zoib live run', manual)
-        self.assertIn(b'type 273 "I/Q"', self.cli('help', 'patch', '273').stdout)
-        self.assertIn(b'type 271 "Slope Filter"', self.cli('help', 'patch', '271').stdout)
+        self.assertIn(b'type 271 "I/Q"', self.cli('help', 'patch', '271').stdout)
+        self.assertIn(b'type 273 "Slope Filter"', self.cli('help', 'patch', '273').stdout)
         self.assertIn(b'coremidi', self.cli('help', 'midi', 'list').stdout)
 
     def test_addresses(self):

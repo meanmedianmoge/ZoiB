@@ -23,10 +23,17 @@ zoib_result patch_snapshot(zoib_patch *patch, enum op op, struct reply *r)
     return ZOIB_OK;
 }
 
+static uint8_t second_code;
 zoib_result patch_type_page(zoib_patch *patch, uint32_t previous, struct reply *page, uint32_t *next)
 {
-    (void)patch; (void)previous; (void)page; (void)next;
-    return ZOIB_ENOTSUP;
+    (void)patch;
+    static uint8_t data[ZPM_TYPE_SIZE + 2];
+    assert(previous <= 1);
+    data[0] = previous ? second_code : 1;
+    data[ZPM_TYPE_SIZE] = previous ? 'b' : 'a';
+    *page = (struct reply){data, sizeof data};
+    *next = previous ? 0 : 1;
+    return ZOIB_OK;
 }
 
 static struct {
@@ -115,11 +122,43 @@ SUITE(proxy_cable)
     RUN_TEST(cable_to_non_input_is_rejected);
 }
 
+static zoib_result visit_type(void *ctx, const struct zoib_type *type)
+{
+    unsigned *count = (unsigned int *)ctx;
+    unsigned i = (*count)++;
+    return i < 2 && type->code == i + 1 && type->name.text[0] == "ab"[i] ? ZOIB_OK : ZOIB_EIO;
+}
+
+TEST borrowed_pages_survive_next_request(void)
+{
+    unsigned count = 0;
+    second_code = 2;
+    ASSERT_RC(ZOIB_OK, zoib_patch_types((zoib_patch *)&graph, visit_type, &count));
+    ASSERT_EQ_FMT(2u, count, "%u");
+    PASS();
+}
+
+TEST late_duplicate_rejects_entire_catalogue(void)
+{
+    unsigned count = 0;
+    second_code = 1;
+    ASSERT_RC(ZOIB_EBADMSG, zoib_patch_types((zoib_patch *)&graph, visit_type, &count));
+    ASSERT_EQ_FMT(0u, count, "%u");
+    PASS();
+}
+
+SUITE(catalogue)
+{
+    RUN_TEST(borrowed_pages_survive_next_request);
+    RUN_TEST(late_duplicate_rejects_entire_catalogue);
+}
+
 GREATEST_MAIN_DEFS();
 
 int main(int argc, char **argv)
 {
     GREATEST_MAIN_BEGIN();
     RUN_SUITE(proxy_cable);
+    RUN_SUITE(catalogue);
     GREATEST_MAIN_END();
 }

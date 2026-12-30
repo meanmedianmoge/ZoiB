@@ -196,7 +196,7 @@ TEST wrong_version_is_reported_without_op(void)
 TEST unknown_op_is_not_supported(void)
 {
     ASSERT_RC(ZOIB_ENOTSUP, send_request(0, 0, 0));
-    ASSERT_RC(ZOIB_ENOTSUP, send_request(ZSD_OPEN_W + 1, 0, 0));
+    ASSERT_RC(ZOIB_ENOTSUP, send_request(ZSD_REMOVE + 1, 0, 0));
     PASS();
 }
 
@@ -688,6 +688,33 @@ TEST sdk_busy_card_can_be_retried(void)
     PASS();
 }
 
+TEST sdk_remove_one_file(void)
+{
+    add_file("TEST.ZIR", 17);
+    add_file("OTHER.ZIR", 12);
+    ASSERT_RC(ZOIB_EINVAL, zoib_sd_remove(card, NULL));
+    ASSERT_RC(ZOIB_EINVAL, zoib_sd_remove(card, "../TEST.ZIR"));
+    ASSERT_RC(ZOIB_EINVAL, zoib_sd_remove(card, "*.ZIR"));
+    ASSERT_EQ(0u, bus.messages);
+    unsigned fd;
+    CHECK_CALL(opened(ZSD_OPEN_R, "OTHER.ZIR", &fd));
+    ASSERT_RC(ZOIB_EBUSY, zoib_sd_remove(card, "TEST.ZIR"));
+    ASSERT(fake_sdfs_find("TEST.ZIR"));
+    ASSERT_RC(ZOIB_OK, close_file(fd));
+    unsigned ticket;
+    CHECK_CALL(queued(&ticket));
+    CHECK_CALL(complete(ticket));
+    fake_sdfs.pending = 2;
+    ASSERT_RC(ZOIB_OK, zoib_sd_remove(card, "test.zir"));
+    ASSERT_FALSE(fake_sdfs_find("TEST.ZIR"));
+    ASSERT_FALSE(fake_sdfs.owner);
+    ASSERT_RC(ZOIB_ENOENT, zoib_sd_remove(card, "TEST.ZIR"));
+    struct zoib_file f;
+    ASSERT_RC(ZOIB_OK, zoib_sd_stat(card, "OTHER.ZIR", &f));
+    ASSERT_EQ(12u, f.size);
+    PASS();
+}
+
 SUITE(sdk)
 {
     SET_SETUP(sdk_setup, NULL);
@@ -696,6 +723,7 @@ SUITE(sdk)
     RUN_TEST(sdk_releases_card_after_short_buffer);
     RUN_TEST(sdk_listing_advances_past_a_filtered_page);
     RUN_TEST(sdk_busy_card_can_be_retried);
+    RUN_TEST(sdk_remove_one_file);
 }
 
 SUITE(requests)

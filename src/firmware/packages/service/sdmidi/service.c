@@ -18,6 +18,7 @@ enum phase {
     /* Only these phases, through DECODING, accept STATUS. */
     OPENING_R,
     OPENING_WRITE,
+    REMOVING,
     LISTING,
     CLOSING,
     READING,
@@ -190,6 +191,8 @@ static zoib_result poll(uint8_t *p, unsigned *reply_length)
         return done(p, zput_le(zput_le(p + 1, s.fd, 4), value, 4), reply_length);
     case LISTING:
         return list_info(p, value, reply_length);
+    case REMOVING:
+        return done(p, p + 1, reply_length);
     case CLOSING:
         s.fd = 0;
         return done(p, p + 1, reply_length);
@@ -285,6 +288,7 @@ static zoib_result sd_command(uint8_t *p, unsigned length, unsigned *reply_lengt
     case ZSD_OPEN_R:
     case ZSD_OPEN_X:
     case ZSD_OPEN_W:
+    case ZSD_REMOVE:
         if (!len || len >= ZSD_FS_NAME_SIZE) {
             return ZOIB_EINVAL;
         }
@@ -353,8 +357,8 @@ static zoib_result sd_command(uint8_t *p, unsigned length, unsigned *reply_lengt
         return ZOIB_EBUSY;
     }
 
-    int opening = op == ZSD_OPEN_R || op == ZSD_OPEN_X || op == ZSD_OPEN_W;
-    if (op == ZSD_LIST || opening) {
+    int named = op == ZSD_OPEN_R || op == ZSD_OPEN_X || op == ZSD_OPEN_W || op == ZSD_REMOVE;
+    if (op == ZSD_LIST || named) {
         if (s.fd) {
             return ZOIB_EBUSY;
         }
@@ -380,7 +384,8 @@ static zoib_result sd_command(uint8_t *p, unsigned length, unsigned *reply_lengt
     switch (op) {
     case ZSD_OPEN_R:
     case ZSD_OPEN_X:
-    case ZSD_OPEN_W: {
+    case ZSD_OPEN_W:
+    case ZSD_REMOVE: {
         char name[ZSD_FS_NAME_SIZE];
         if (!name_ok(a, len, name)) {
             return ZOIB_EINVAL;
@@ -388,6 +393,8 @@ static zoib_result sd_command(uint8_t *p, unsigned length, unsigned *reply_lengt
 
         name[len] = 0;
         copy((uint8_t *)s.name, (const uint8_t *)name, len + 1);
+        if (op == ZSD_REMOVE)
+            return start(p, reply_length, REMOVING, zsd_fs_open(s.name, ZSD_FS_REMOVE));
         return start(p, reply_length, op == ZSD_OPEN_R ? OPENING_R : OPENING_WRITE,
                      zsd_fs_open(s.name, op == ZSD_OPEN_R   ? ZSD_FS_READ
                                          : op == ZSD_OPEN_X ? ZSD_FS_CREATE

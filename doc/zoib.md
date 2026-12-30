@@ -93,6 +93,8 @@ Keep it inserted and stay out of the SD menu during transfers.
 
 * `zoib sd stat [options] <name>`: file size
 
+* `zoib sd rm [options] <name>`: permanently delete one file from /ZOIB/
+
 * `zoib sd get [options] <name> <file>`: copy an SD file to a new local file
 
 * `zoib sd put [options] <file> [<name>]`: create or overwrite an SD file (default name from local file)
@@ -190,7 +192,7 @@ from 0 to 65535. Check any option conditions on that jack.
 While running, type knob 1=32768 to change jack 1, or quit to stop.
 This example runs Slope Filter in high-pass mode with cutoff at midpoint.
 
-    zoib live run 15 -o 0=1 -k 1=32768
+    zoib live run 17 -o 0=1 -k 1=32768
 
 ## EXIT STATUS
 
