@@ -297,6 +297,60 @@ TEST gate_tracks_lfo(enum TestNote note, unsigned ticks)
     PASS();
 }
 
+/* Reproduce a cable that delivers Sync LFO's output on the following block.
+ * At 300 BPM a quarter is 150 blocks. The delayed start must still end on
+ * the eighth-note boundary, with one start and end pulse per beat. */
+TEST timed_gate_follows_delayed_lfo(int wave)
+{
+    CHECK_CALL(timeline(Quarter, Eighth, 1, 0));
+    CHECK_CALL(blocks(100, 0, 0, 0)); /* connect during the low half */
+    lfo->opt[3] = wave;
+    int32_t request = 0;
+    for (unsigned b = 101; b <= 750; ++b) {
+        unsigned phase = b % 150;
+        unsigned expected = phase == 1 ? BEGIN_GATE : phase == 75 ? END_GATE :
+                            phase > 1 && phase < 75 ? ON : 0;
+        CHECK_CALL(blocks(1, request, expected, wave == 2 ? phase < 75 : phase == 0));
+        ASSERT_RC(ZOIB_OK, zhost_read_cv(lfo, 0, &request));
+    }
+    PASS();
+}
+
+TEST manual_request_waits_for_next_boundary(void)
+{
+    CHECK_CALL(timeline(Quarter, Eighth, 1, 0));
+    CHECK_CALL(blocks(149, 0, 0, 0));
+    CHECK_CALL(blocks(1, 0, 0, 1));
+    ASSERT_RC(ZOIB_OK, zhost_write_knob(gate, 0, 65535));
+    CHECK_CALL(blocks(149, 0, 0, 0));
+    CHECK_CALL(blocks(1, 0, BEGIN_GATE, 1));
+    PASS();
+}
+
+TEST delayed_request_expires_after_one_block(void)
+{
+    CHECK_CALL(timeline(Quarter, Eighth, 1, 0));
+    CHECK_CALL(blocks(149, 0, 0, 0));
+    CHECK_CALL(blocks(1, 0, 0, 1));
+    CHECK_CALL(blocks(1, 0, 0, 0));
+    CHECK_CALL(blocks(1, HIGH, 0, 0));
+    CHECK_CALL(blocks(147, 0, 0, 0));
+    CHECK_CALL(blocks(1, 0, BEGIN_GATE, 1));
+    PASS();
+}
+
+TEST skipped_block_expires_delayed_request(void)
+{
+    CHECK_CALL(timeline(Quarter, Eighth, 1, 0));
+    CHECK_CALL(blocks(149, 0, 0, 0));
+    CHECK_CALL(blocks(1, 0, 0, 1));
+    ASSERT_RC(ZOIB_OK, zhost_time_begin_block());
+    ASSERT_RC(ZOIB_OK, zhost_process(transport));
+    ASSERT_RC(ZOIB_OK, zhost_process(lfo));
+    CHECK_CALL(blocks(1, HIGH, 0, 0));
+    PASS();
+}
+
 TEST level_samples_only_at_boundaries(void)
 {
     CHECK_CALL(timeline(Quarter, Quarter, 0, 0));
@@ -476,6 +530,11 @@ SUITE(sync_gate)
     RUN_TESTp(gate_tracks_lfo, Eighth, 22500);
     RUN_TESTp(gate_tracks_lfo, Sixteenth, 11250);
     RUN_TESTp(gate_tracks_lfo, ThirtySecond, 5625);
+    RUN_TESTp(timed_gate_follows_delayed_lfo, 2); /* square */
+    RUN_TESTp(timed_gate_follows_delayed_lfo, 3); /* trigger */
+    RUN_TEST(manual_request_waits_for_next_boundary);
+    RUN_TEST(delayed_request_expires_after_one_block);
+    RUN_TEST(skipped_block_expires_delayed_request);
     RUN_TEST(level_samples_only_at_boundaries);
     RUN_TEST(second_edge_on_boundary_still_starts_gate);
     RUN_TEST(repeated_requests_neither_cancel_nor_retrigger);
