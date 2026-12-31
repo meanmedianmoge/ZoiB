@@ -28,7 +28,7 @@ static void start_gated(int voices, int lowest, int gates, int mode)
     zmod_defaults(&zmod_rec_poly_pitch, opts);
     assert(opts[POLYPHONY] == 0 && opts[LOWEST] == 3 && opts[7] == 193);
     assert(RESOLUTION == 4 && FAST == 0 && opts[RESOLUTION] == FAST);
-    assert(DETECTION == 5 && FUNDAMENTAL == 0 && opts[DETECTION] == FUNDAMENTAL);
+    assert(DETECTION == 5 && opts[DETECTION] == AUTO);
     opts[POLYPHONY] = voices-1;
     opts[LOWEST] = lowest;
     assert(!opts[GATES] && !opts[GATE_MODE]);
@@ -415,6 +415,29 @@ static void check_octave_decay(int rising)
     }
 }
 
+static void check_auto_detection(void)
+{
+    /* Saved explicit choices keep their original meanings. */
+    assert(FUNDAMENTAL == 0 && DIRECT == 1 && PHASE == 2 && AUTO == 3);
+    start(VOICES, 3);
+    assert(inst.opt[DETECTION] == AUTO);
+    struct detector *s = inst.state;
+    for (int voices = VOICES; voices >= 1; --voices) {
+        inst.opt[POLYPHONY] = voices - 1;
+        feed(1, NULL, 0);
+        assert(s->detection == (voices == 1 ? FUNDAMENTAL : PHASE));
+    }
+    for (int mode = FUNDAMENTAL; mode <= PHASE; ++mode) {
+        inst.opt[DETECTION] = mode;
+        for (int voices = 1; voices <= VOICES; ++voices) {
+            inst.opt[POLYPHONY] = voices - 1;
+            feed(1, NULL, 0);
+            assert(s->detection == mode);
+        }
+    }
+    stop();
+}
+
 static void check_detection(void)
 {
     /* A high E voicing resembles partials 2, 3 and 5 of a missing
@@ -737,6 +760,8 @@ static void check_plucks(const double notes[8], uint32_t seed, double phase, dou
 {
     static const double levels[] = {.24, .14, .05, .02, .008, .003};
     start_gated(4, 3, 4, MUTE);
+    /* This sweep requires missing-root inference above Phase's 120 Hz limit. */
+    inst.opt[DETECTION] = FUNDAMENTAL;
     int32_t *input = zmod_jack_at(&inst, 0)->buf;
     for (int run = 0; run < 48; ++run) {
         double f = notes[run%8];
@@ -899,6 +924,7 @@ int main(void)
     check_quiet_chord();
     check_octave_decay(0);
     check_octave_decay(1);
+    check_auto_detection();
     check_detection();
     check_phase();
 #ifdef PITCHCV_BENCH

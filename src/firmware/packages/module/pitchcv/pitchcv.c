@@ -4,7 +4,8 @@
 enum { POLYPHONY, LOWEST, GATES, GATE_MODE, RESOLUTION, DETECTION };
 enum { POSITIVE, MUTE };
 enum { FAST, PRECISE };
-enum { FUNDAMENTAL, DIRECT, PHASE };
+/* Append Auto to preserve detection indices in existing patches. */
+enum { FUNDAMENTAL, DIRECT, PHASE, AUTO };
 
 enum { VOICES = 6, MAX_N = 1024, HISTORY = 2*MAX_N, PEAKS = 6 + 2*VOICES };
 enum { AUDIO_IN, FIRST_PITCH, FIRST_GATE = FIRST_PITCH + VOICES };
@@ -1033,6 +1034,8 @@ static void pitch_process(zinst_t *inst)
     int voices = inst->opt[POLYPHONY] + 1, lowest = inst->opt[LOWEST];
     int resolution = inst->opt[RESOLUTION];
     int detection = inst->opt[DETECTION];
+    if (detection == AUTO)
+        detection = voices == 1 ? FUNDAMENTAL : PHASE;
     if (s) {
         if (s->voices != voices || s->lowest != lowest || s->resolution != resolution ||
             s->detection != detection) {
@@ -1148,9 +1151,9 @@ static const struct zmod_spec poly_pitch = {
         },
         [DETECTION] = {
             .name = "detection",
-            .help = "Fundamental infers roots. Direct favors chords. Phase checks low string overtones.",
-            .values = ZMOD_VALUES("Fundamental", "Direct", "Phase"),
-            .def = FUNDAMENTAL,
+            .help = "Auto uses Fundamental for one voice and Phase for two to six voices.",
+            .values = ZMOD_VALUES("Fundamental", "Direct", "Phase", "Auto"),
+            .def = AUTO,
         },
     ),
     .jacks = ZMOD_JACKS(

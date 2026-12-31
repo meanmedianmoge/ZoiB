@@ -40,9 +40,14 @@ output block. Leave enough free grid space when increasing polyphony.
 
 ## Detection
 
-**Fundamental** (default) can infer a missing bass note from matching
+**Auto** is the default for new modules. It uses **Fundamental** for one
+voice and **Phase** for two to six voices. Changing polyphony in Auto
+switches detection as needed. Existing patches keep their saved mode.
+Select Auto and save the patch to follow the voice count.
+
+**Fundamental** can infer a missing bass note from matching
 harmonics. Use it when a weak fundamental makes a single string sound
-an octave too high. Older patches select this mode on reload.
+an octave too high. Patches saved before the detection option use Fundamental.
 
 **Direct** favors measured pitches. Try it when a high guitar chord
 collapses into a single low note. It skips missing-root inference and
@@ -62,8 +67,8 @@ A ringing chord or a strong unrelated peak can block recovery. Closely
 related chord tones can still merge, and a sparse pluck may still sound
 like several notes. Compare Direct on the same passage.
 
-Changing detection restarts tracking and briefly closes the gates.
-All three modes use the same pitch and gate jacks.
+Changing the active algorithm restarts tracking and briefly closes the gates.
+All detection settings use the same pitch and gate jacks.
 
 ## Resolution
 
@@ -190,7 +195,7 @@ The native regression test and build command are in `test/pitchcv.c`.
 - **gate outputs:** off (default), 1, 2, 3, 4, 5, 6 — Match polyphony for one gate per pitch. Extra gates stay inactive.
 - **gate mode:** gate (default), mute — Gate is 0 to 1. Mute adds -1 to an existing VCA envelope when idle.
 - **resolution:** Fast (default), Precise — Fast for responsive chords. Precise for bass or close notes, with more delay.
-- **detection:** Fundamental (default), Direct, Phase — Fundamental infers roots. Direct favors chords. Phase checks low string overtones.
+- **detection:** Fundamental, Direct, Phase, Auto (default) — Auto uses Fundamental for one voice and Phase for two to six voices.
 
 ## Jacks
 
