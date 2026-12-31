@@ -724,7 +724,7 @@ static void repitch_process(zinst_t *inst)
 }
 
 static const struct zmod_spec repitch = {
-    .fid = 2,
+    .fid = ZOIB_FID_REPITCH,
     .quality = ZOIB_GOOD,
     .name = "Repitch",
     .category = ZMOD_EFFECT,

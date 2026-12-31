@@ -103,13 +103,18 @@ runs with firmware privileges. Use only trusted packages built for this fork.
 
 ### Module function IDs
 
-Reserve **192–223** for ZoiB-specific modules. Keep upstream IDs for shared
-modules where possible. The release build checks package filenames against
-`FID_OWNERS` in `src/build/publish.py` and rejects unassigned IDs in this
-range. Register new assignments there before building. This policy applies
-to the distribution and leaves the on-device byte format unchanged.
+[The shared registry](../src/shared/zfid.h) defines the raw byte stored in
+`opt[7]` for each module. Firmware and the public SDK include this header.
+Use the uppercase module directory as the suffix of `ZOIB_FID_*`. Keep
+existing assignments permanent and never reuse a retired value.
 
-Slope Filter uses ID 192 and branch-only Poly Pitch uses ID 193.
+Reserve **192–223** for ZoiB modules. Slope Filter uses 192 and Poly Pitch
+uses 193. Keep upstream IDs for shared modules. The native catalogue and
+package builder check the registered package names, including the 8.3
+filename `transprt.zpk`. When adding a module, extend the compatibility
+fixture in `test/zpk_layout.py` and check the Librarian catalogue with
+`make -C src test/librarian`. Third-party packages may still use unassigned
+IDs outside the reserved range.
 
 ## Automated tests
 

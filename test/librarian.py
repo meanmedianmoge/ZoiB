@@ -1,4 +1,5 @@
 """Exercise the desktop Librarian against the native MONITOR/PATCHMID test pedal."""
+import json
 import os
 from pathlib import Path
 import select
@@ -17,10 +18,24 @@ if not (root / "zoia_lib/backend/zoib.py").is_file():
     raise SystemExit("Set LIBRARIAN to the desktop zoia_lib checkout.")
 os.environ["ZOIB_LIBRARY"] = str(sdk)
 sys.path.insert(0, str(root))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/build"))
+import fids
+
 os.chdir(root)
-from zoia_lib.backend import zoib
+from zoia_lib.backend import zoib, zoib_release as release
 from zoia_lib.backend.patch_binary import PatchBinary
 from zoia_lib.backend.patch_encode import PatchEncoder
+
+
+class LibrarianRegistry(unittest.TestCase):
+    def test_package_and_editor_identities(self):
+        packages = {fid: Path(filename).stem.upper() for fid, filename in fids.OWNERS.items()}
+        self.assertEqual(release.MODULE_PACKAGES, packages)
+        self.assertEqual(set(packages.values()), set(release.EXTRAS))
+        layouts = json.loads((root / "zoia_lib/common/schemas/ZoiBLayouts.json").read_text())
+        expected = {str(fid): release.PACKAGES[name].title for fid, name in packages.items()
+                    if release.PACKAGES[name].group == release.MODULE}
+        self.assertEqual({key: spec["name"] for key, spec in layouts.items()}, expected)
 
 
 class Connection:

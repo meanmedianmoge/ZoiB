@@ -77,7 +77,8 @@ def archive(pedal: dict[Path, bytes], pages: dict[str, bytes], portable: set[int
     files[Path('LICENSE.zlib')] = read(base.ROOT / 'host/zoib/windows/LICENSE.zlib')
     files[Path('sdk/Makefile')] = read(base.ROOT / 'host/libzoib/sdk.mk')
     files[Path('sdk/include/zoib.h')] = read(base.ROOT / 'host/libzoib/include/zoib.h')
-    files[Path('sdk/include/zoib_result.h')] = read(base.ROOT / 'shared/zoib_result.h')
+    for header in ('zoib_result.h', 'zfid.h'):
+        files[Path('sdk/include') / header] = read(base.ROOT / 'shared' / header)
     for path in sources:
         if ('..' in path.parts or not path.parts or path.parts[0] not in ('host', 'shared') or
                 (path.name != 'Makefile' and path.suffix not in ('.c', '.h'))):

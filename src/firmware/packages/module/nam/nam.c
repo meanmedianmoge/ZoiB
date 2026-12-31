@@ -54,7 +54,7 @@ static void process(zinst_t *inst)
 }
 
 static const struct zmod_spec nam = {
-    .fid = 14,
+    .fid = ZOIB_FID_NAM,
     .quality = ZOIB_BAD,
     .name = "NAM", .category = ZMOD_EFFECT,
     .help = "Mono A2 Lite. Select a model in /ZOIB.",

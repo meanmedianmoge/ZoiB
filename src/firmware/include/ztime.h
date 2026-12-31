@@ -3,6 +3,7 @@
 #ifndef ZTIME_H
 #define ZTIME_H
 #include "ztypes.h"
+#include "zfid.h"
 #include "zoib_result.h"
 
 #define ZTIME_QUARTER 45000u /* 60 s/min x 750 blocks/s; one tick/block per BPM */
@@ -18,7 +19,8 @@
 #define ZTIME_ID(value) ((value) & (ZTIME_IDS - 1u))
 
 /* Raw saved function ids (opt[7]), not slots in the time registry. */
-enum { ZTIME_TRANSPORT_FID = 3, ZTIME_SYNC_LFO_FID = 4, ZTIME_SYNC_GATE_FID = 16 };
+enum { ZTIME_TRANSPORT_FID = ZOIB_FID_TRANSPORT, ZTIME_SYNC_LFO_FID = ZOIB_FID_SYNC_LFO,
+       ZTIME_SYNC_GATE_FID = ZOIB_FID_SYNCGATE };
 
 struct ztime_block { uint32_t lo, hi; };
 struct ztime_position {

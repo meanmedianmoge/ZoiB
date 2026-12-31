@@ -74,7 +74,7 @@ static void room_process(zinst_t *inst)
 }
 
 static const struct zmod_spec conv = {
-    .fid = 9,
+    .fid = ZOIB_FID_CONV,
     .quality = ZOIB_UGLY,
     .name = "IR Room",
     .category = ZMOD_EFFECT,

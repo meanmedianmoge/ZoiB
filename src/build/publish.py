@@ -7,6 +7,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 import base
+from fids import check as check_reserved_fid
 import image
 import ldr
 import package_docs
@@ -22,20 +23,6 @@ CARD = OUT / 'sdcard'
 BOOT = CARD / 'zoib'
 EXTRAS = OUT / 'extras'
 GUIDES = base.ROOT.parent / 'doc' / 'packages'
-
-
-# Reserved assignments for ZoiB releases.
-ZOIB_FIDS = range(192, 224)
-FID_OWNERS = {192: 'slope.zpk', 193: 'pitchcv.zpk'}
-
-
-def check_reserved_fid(filename: str, fid: int) -> None:
-    for assigned, owner in FID_OWNERS.items():
-        if filename == owner and fid != assigned:
-            raise ValueError(f'{filename}: expected function id {assigned}, got {fid}')
-    if fid in ZOIB_FIDS and FID_OWNERS.get(fid) != filename:
-        owner = FID_OWNERS.get(fid, 'future ZoiB modules')
-        raise ValueError(f'{filename}: function id {fid} is reserved for {owner}')
 
 
 def package_links(root, modules):

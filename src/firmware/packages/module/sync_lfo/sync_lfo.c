@@ -95,7 +95,7 @@ static void sync_process(zinst_t *inst)
 }
 
 static const struct zmod_spec sync_lfo = {
-    .fid = ZTIME_SYNC_LFO_FID,
+    .fid = ZOIB_FID_SYNC_LFO,
     .quality = ZOIB_GOOD,
     .name = "Sync LFO",
     .category = ZMOD_CV,

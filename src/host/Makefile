@@ -4,7 +4,7 @@
 override MAC_CLI := ../out/zoib-macos
 override CLI := ../out/zoib
 override SDK := ../out/sdk
-override SDK_FILES := $(SDK)/lib/libzoib.so $(SDK)/include/zoib.h $(SDK)/include/zoib_result.h
+override SDK_FILES := $(SDK)/lib/libzoib.so $(SDK)/include/zoib.h $(SDK)/include/zoib_result.h $(SDK)/include/zfid.h
 HOSTCC ?= cc
 HOSTCFLAGS ?= -O2 -Wall -Wextra -Werror
 HOST_FLAGS := $(HOSTCPPFLAGS) $(HOSTCFLAGS) -Ishared
@@ -51,7 +51,8 @@ $(SDK)/lib/libzoib.so: $(sdk_objs)
 
 $(SDK)/include/zoib.h: host/libzoib/include/zoib.h
 $(SDK)/include/zoib_result.h: shared/zoib_result.h
-$(SDK)/include/zoib.h $(SDK)/include/zoib_result.h: | check-dirs
+$(SDK)/include/zfid.h: shared/zfid.h
+$(SDK)/include/zoib.h $(SDK)/include/zoib_result.h $(SDK)/include/zfid.h: | check-dirs
 	mkdir -p $(@D)
 	$(call step,COPY) cp $< $@
 
@@ -69,7 +70,7 @@ DSP_OBJS := $(call objects,$(NATIVE),$(NATIVE_CORE)) $(NATIVE_GROUPS)
 $(NATIVE)/libzhost.so: $(DSP_OBJS)
 	$(call step,HOSTLD) $(HOSTCC) -shared -Wl,-z,defs $^ $(HOSTLDFLAGS) -lm -o $@
 
-$(NATIVE)/native.inc: $(NATIVE)/libzhost.so build/catalog.py build/package_docs.py build/zhost.py build/zmods.py $(NATIVE_READMES)
+$(NATIVE)/native.inc: $(NATIVE)/libzhost.so build/catalog.py build/fids.py build/zpk.py shared/zfid.h build/package_docs.py build/zhost.py build/zmods.py $(NATIVE_READMES)
 	$(call step,GEN) $(PYTHON) build/catalog.py $< $(NATIVE_READMES) > $@.new
 	mv $@.new $@
 

@@ -4,8 +4,10 @@
 #define TEST_MODULE_H
 #include <math.h>
 #include "zhost.h"
+#include "zfid.h"
 
-enum { REPITCH = 2, TRANSPORT = 3, SYNC_LFO = 4, IQ = 15, SYNC_GATE = 16, SLOPE = 192 };
+enum { REPITCH = ZOIB_FID_REPITCH, TRANSPORT = ZOIB_FID_TRANSPORT, SYNC_LFO = ZOIB_FID_SYNC_LFO,
+       IQ = ZOIB_FID_IQ, SYNC_GATE = ZOIB_FID_SYNCGATE, SLOPE = ZOIB_FID_SLOPE };
 enum { RATE = 48000, BLOCKS_PER_SECOND = RATE / ZOIA_BLOCK, SECOND = RATE };
 
 /* One audio jack and the samples that process() writes to it or reads

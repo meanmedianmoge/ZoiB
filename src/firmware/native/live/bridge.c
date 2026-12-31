@@ -5,7 +5,7 @@
 #include <string.h>
 
 #include "bridge.h"
-#include "ztime.h"
+#include "zfid.h"
 
 static int32_t to_q31(float f)
 {
@@ -45,7 +45,7 @@ zoib_result live_init(struct live_bridge *b, int fid, const int *opts, size_t co
 
     /* The bridge runs one module, not a Transport graph. In particular a
      * JACK float connection is not the native opaque handle wire contract. */
-    if (fid == ZTIME_TRANSPORT_FID || fid == ZTIME_SYNC_LFO_FID || fid == ZTIME_SYNC_GATE_FID) {
+    if (fid == ZOIB_FID_TRANSPORT || fid == ZOIB_FID_SYNC_LFO || fid == ZOIB_FID_SYNCGATE) {
         return ZOIB_ENOTSUP;
     }
     if (zhost_block_size() != ZOIA_BLOCK) {

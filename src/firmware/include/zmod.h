@@ -28,6 +28,7 @@
 #define ZMOD_H
 
 #include "ztypes.h"
+#include "zfid.h"
 #include "zmod_variant.h"
 #include "zpackage.h"
 

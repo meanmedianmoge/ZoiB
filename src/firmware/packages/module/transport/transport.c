@@ -494,7 +494,7 @@ static void transport_process(zinst_t *inst)
 }
 
 static const struct zmod_spec transport = {
-    .fid = ZTIME_TRANSPORT_FID,
+    .fid = ZOIB_FID_TRANSPORT,
     .quality = ZOIB_GOOD,
     .name = "Transport",
     .category = ZMOD_CV,

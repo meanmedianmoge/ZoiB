@@ -8,12 +8,36 @@ from unittest.mock import patch
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src/build'))
+import fids
 import publish
 import wire
 import zpk
 
 
 class ModuleIds(unittest.TestCase):
+    def test_saved_patch_assignments(self):
+        # Independent compatibility fixture. Never derive this from the header.
+        expected = {2: 'repitch', 3: 'transprt', 4: 'sync_lfo', 9: 'conv', 14: 'nam',
+                    15: 'iq', 16: 'syncgate', 192: 'slope', 193: 'pitchcv'}
+        self.assertEqual(fids.OWNERS, {fid: name + '.zpk' for fid, name in expected.items()})
+        self.assertEqual(fids.RESERVED, range(192, 224))
+        self.assertEqual(fids.RETIRED, {0, 1, 6, 7, 8, 13})
+        for fid, name in fids.OWNERS.items():
+            publish.check_reserved_fid(name, fid)
+            with self.assertRaisesRegex(ValueError, 'reserved'):
+                publish.check_reserved_fid('other.zpk', fid)
+            with self.assertRaisesRegex(ValueError, 'expected function id'):
+                publish.check_reserved_fid(name, 191)
+        for fid in (*fids.RETIRED, -1, 256):
+            with self.assertRaisesRegex(ValueError, 'invalid or retired'):
+                publish.check_reserved_fid('other.zpk', fid)
+
+    def test_bad_registry_entries(self):
+        header = fids.HEADER.read_text()
+        for entry in ('EXTRA = 2', 'EXTRA = 13', 'EXTRA = 256', 'SLOPE = 194', 'EXTRA = -1'):
+            with self.subTest(entry=entry), self.assertRaises(ValueError):
+                fids.registry(header.replace('};', f'    ZOIB_FID_{entry},\n}};'))
+
     def test_zoib_reservations(self):
         for fid in range(192, 224):
             with self.subTest(fid=fid), self.assertRaisesRegex(ValueError, 'reserved'):

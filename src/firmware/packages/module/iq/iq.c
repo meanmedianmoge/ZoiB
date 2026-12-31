@@ -90,7 +90,7 @@ static void iq_process(zinst_t *inst)
 }
 
 static const struct zmod_spec iq = {
-    .fid = 15,
+    .fid = ZOIB_FID_IQ,
     .quality = ZOIB_UGLY,
     .name = "I/Q",
     .category = ZMOD_AUDIO,

@@ -134,7 +134,7 @@ static void gate_process(zinst_t *inst)
 
 #define NOTES "1/4", "bar", "1/1", "1/2", "1/8", "1/16", "1/32"
 static const struct zmod_spec syncgate = {
-    .fid = ZTIME_SYNC_GATE_FID,
+    .fid = ZOIB_FID_SYNCGATE,
     .quality = ZOIB_UGLY,
     .name = "Sync Gate",
     .category = ZMOD_CV,
