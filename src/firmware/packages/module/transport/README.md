@@ -11,10 +11,11 @@ The transport module can handle your MIDI sync in both master and slave mode.
 It supports SPP mode (song position pointer) so you always know where your "one"
 is. No more tears getting all your gear in sync.
 
-Note that this module is a strange one: it does not actually connect to other
-modules: the beat it's pacing is global for the whole patch. This is a
-deliberate choice: the concept of "one global time" is kind of the essence of
-music, and forcing every slave module to be manually connected to the transport
-does not really add to the user experience. This might later prove be a silly
-choice, and it's against the rules of the Zoia where everything is a module,
-let's see how this holds over time.
+Sync LFO and Sync Gate follow the named Transport without cables. Leave
+**outputs** off for the original three inputs. Turn it on to add four CV
+outputs for patching other modules. They follow the same clock snapshot
+as Sync LFO and Sync Gate. Start, stop and reset pulses last one audio
+block. A reset can coincide with a start or occur while stopped.
+
+If two masters share a name, the outputs go low. Once the conflict clears,
+the running level returns without a false start or stop pulse.

@@ -7,7 +7,8 @@
 
 /* Jack indices from the module sources. */
 enum { REPITCH_IN, REPITCH_SHIFT, REPITCH_OUT };
-enum { TRANSPORT_TEMPO, TRANSPORT_RUN, TRANSPORT_RESET };
+enum { TRANSPORT_TEMPO, TRANSPORT_RUN, TRANSPORT_RESET,
+       TRANSPORT_RUNNING, TRANSPORT_START, TRANSPORT_STOP, TRANSPORT_RESET_OUT };
 enum { SYNC_LFO_OUT };
 enum { SLOPE_IN, SLOPE_CUTOFF, SLOPE_LEGACY_OUT, SLOPE_RESONANCE, SLOPE_OUT };
 
@@ -270,14 +271,93 @@ static enum greatest_test_res blocks(unsigned n, int32_t request, unsigned expec
 /* 300 BPM: 150 blocks per quarter. Prime through position zero. */
 static enum greatest_test_res timeline(enum TestNote grid, enum TestNote duration, int count_index, int seven)
 {
-    int meter[] = {seven ? 6 : 3, seven ? 2 : 1, 5};
+    int meter[] = {seven ? 6 : 3, seven ? 2 : 1, 5, 0, 1};
     int wave[] = {(int)(grid == Immediate ? Quarter : grid), 0, 0, 3, 5};
     int opts[] = {5, (int)grid, (int)duration, count_index};
-    ASSERT_RC(ZOIB_OK, zhost_create(TRANSPORT, meter, 3, &transport));
+    ASSERT_RC(ZOIB_OK, zhost_create(TRANSPORT, meter, 5, &transport));
     ASSERT_RC(ZOIB_OK, zhost_write_knob(transport, TRANSPORT_TEMPO, 65535));
     ASSERT_RC(ZOIB_OK, zhost_create(SYNC_LFO, wave, 5, &lfo));
     ASSERT_RC(ZOIB_OK, zhost_create(SYNC_GATE, opts, 4, &gate));
     CHECK_CALL(blocks(2, 0, 0, 0));
+    PASS();
+}
+
+/* Transport outputs describe the same block as both readers. */
+enum { RUNNING = 1, START_PULSE = 2, STOP_PULSE = 4, RESET_PULSE = 8 };
+
+static enum greatest_test_res outputs(unsigned expected)
+{
+    for (int j = TRANSPORT_RUNNING; j <= TRANSPORT_RESET_OUT; ++j) {
+        int32_t cv;
+        ASSERT_RC(ZOIB_OK, zhost_read_cv(transport, j, &cv));
+        ASSERT_EQ((expected & 1) ? INT32_MAX : 0, cv);
+        expected >>= 1;
+    }
+    PASS();
+}
+
+TEST lifecycle_tracks_both_readers(void)
+{
+    CHECK_CALL(timeline(Quarter, Quarter, 1, 0));
+    CHECK_CALL(outputs(RUNNING)); /* first match, no synthetic start */
+    ASSERT_RC(ZOIB_OK, zhost_write_knob(transport, TRANSPORT_RUN, 0));
+    CHECK_CALL(blocks(1, HIGH, 0, 0));
+    CHECK_CALL(outputs(RUNNING));
+    CHECK_CALL(blocks(1, 0, 0, 0));
+    CHECK_CALL(outputs(STOP_PULSE));
+    ASSERT_RC(ZOIB_OK, zhost_write_knob(transport, TRANSPORT_RUN, 65535));
+    ASSERT_RC(ZOIB_OK, zhost_write_cv(transport, TRANSPORT_RESET, HIGH));
+    CHECK_CALL(blocks(1, 0, 0, 0));
+    CHECK_CALL(outputs(0));
+    CHECK_CALL(blocks(1, 0, BEGIN_GATE, 1));
+    CHECK_CALL(outputs(RUNNING | START_PULSE | RESET_PULSE));
+    CHECK_CALL(blocks(1, 0, ON, 0));
+    CHECK_CALL(outputs(RUNNING));
+    ASSERT_RC(ZOIB_OK, zhost_write_knob(transport, TRANSPORT_RUN, 0));
+    CHECK_CALL(blocks(1, 0, ON, 0));
+    CHECK_CALL(blocks(1, 0, END_GATE, 0));
+    CHECK_CALL(outputs(STOP_PULSE));
+    ASSERT_RC(ZOIB_OK, zhost_write_knob(transport, TRANSPORT_RUN, 65535));
+    CHECK_CALL(blocks(2, 0, 0, 0)); /* resume away from zero, no SL pulse */
+    CHECK_CALL(outputs(RUNNING | START_PULSE));
+    PASS();
+}
+
+TEST conflict_silences_outputs_without_stop_or_restart(void)
+{
+    int32_t cv[2];
+    int opts[] = {-1, -1, -1, -1, 1};
+    ASSERT_RC(ZOIB_OK, zhost_create(TRANSPORT, opts, 5, &transport));
+    ASSERT_RC(ZOIB_OK, zhost_create(SYNC_LFO, NULL, 0, &lfo));
+    CHECK_CALL(run(2, cv));
+    CHECK_CALL(outputs(RUNNING));
+    zinst_t *other;
+    ASSERT_RC(ZOIB_OK, zhost_create(TRANSPORT, opts, 5, &other));
+    ASSERT_RC(ZOIB_OK, zhost_time_begin_block());
+    ASSERT_RC(ZOIB_OK, zhost_process(other));
+    int32_t level;
+    ASSERT_RC(ZOIB_OK, zhost_read_cv(other, TRANSPORT_RUNNING, &level));
+    ASSERT_EQ(0, level); /* the previous publication belongs to transport */
+    ASSERT_RC(ZOIB_OK, zhost_process(transport));
+    CHECK_CALL(run(1, cv));
+    CHECK_CALL(outputs(0));
+    zhost_destroy(other);
+    CHECK_CALL(run(1, cv));
+    CHECK_CALL(outputs(RUNNING));
+    PASS();
+}
+
+TEST transport_defaults_to_three_cells(void)
+{
+    CHECK_CALL(create_timeline());
+    for (int j = 0; j <= TRANSPORT_RESET_OUT; ++j) {
+        int present;
+        ASSERT_RC(ZOIB_OK, zhost_has_jack(transport, j, &present));
+        ASSERT_EQ(j < TRANSPORT_RUNNING, present);
+    }
+    int32_t cv[3];
+    CHECK_CALL(run(3, cv));
+    ASSERT(cv[2] > 0);
     PASS();
 }
 
@@ -497,6 +577,7 @@ TEST reset_starts_armed_request_at_zero(void)
     ASSERT_RC(ZOIB_OK, zhost_write_cv(transport, TRANSPORT_RESET, HIGH));
     CHECK_CALL(blocks(1, 0, 0, 0));
     CHECK_CALL(blocks(1, 0, BEGIN_GATE, 1));
+    CHECK_CALL(outputs(RUNNING | RESET_PULSE));
     CHECK_CALL(blocks(74, 0, ON, 0));
     CHECK_CALL(blocks(1, 0, END_GATE, 0));
     PASS();
@@ -510,13 +591,25 @@ TEST armed_request_waits_for_the_start(void)
     CHECK_CALL(blocks(2, 0, 0, 0));
     CHECK_CALL(blocks(1, HIGH, 0, 0));
     ASSERT_RC(ZOIB_OK, zhost_write_cv(transport, TRANSPORT_RESET, HIGH));
-    CHECK_CALL(blocks(200, 0, 0, 0));
+    CHECK_CALL(blocks(2, 0, 0, 0));
+    CHECK_CALL(outputs(RESET_PULSE));
+    CHECK_CALL(blocks(198, 0, 0, 0));
+    CHECK_CALL(outputs(0));
     ASSERT_RC(ZOIB_OK, zhost_write_knob(transport, TRANSPORT_RUN, 65535));
     CHECK_CALL(blocks(1, 0, 0, 0));
     CHECK_CALL(blocks(1, 0, BEGIN_GATE, 1));
     CHECK_CALL(blocks(74, 0, ON, 0));
     CHECK_CALL(blocks(1, 0, END_GATE, 0));
     PASS();
+}
+
+SUITE(transport_outputs)
+{
+    SET_SETUP(setup, NULL);
+    SET_TEARDOWN(teardown, NULL);
+    RUN_TEST(lifecycle_tracks_both_readers);
+    RUN_TEST(conflict_silences_outputs_without_stop_or_restart);
+    RUN_TEST(transport_defaults_to_three_cells);
 }
 
 SUITE(sync_gate)
@@ -556,6 +649,7 @@ int main(int argc, char **argv)
 {
     GREATEST_MAIN_BEGIN();
     RUN_SUITE(repitch);
+    RUN_SUITE(transport_outputs);
     RUN_SUITE(sync_lfo);
     RUN_SUITE(sync_gate);
     RUN_SUITE(slope_filter);

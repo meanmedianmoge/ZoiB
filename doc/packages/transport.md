@@ -17,13 +17,14 @@ The transport module can handle your MIDI sync in both master and slave mode.
 It supports SPP mode (song position pointer) so you always know where your "one"
 is. No more tears getting all your gear in sync.
 
-Note that this module is a strange one: it does not actually connect to other
-modules: the beat it's pacing is global for the whole patch. This is a
-deliberate choice: the concept of "one global time" is kind of the essence of
-music, and forcing every slave module to be manually connected to the transport
-does not really add to the user experience. This might later prove be a silly
-choice, and it's against the rules of the Zoia where everything is a module,
-let's see how this holds over time.
+Sync LFO and Sync Gate follow the named Transport without cables. Leave
+**outputs** off for the original three inputs. Turn it on to add four CV
+outputs for patching other modules. They follow the same clock snapshot
+as Sync LFO and Sync Gate. Start, stop and reset pulses last one audio
+block. A reset can coincide with a start or occur while stopped.
+
+If two masters share a name, the outputs go low. Once the conflict clears,
+the running level returns without a false start or stop pulse.
 
 ## Options
 
@@ -31,11 +32,16 @@ let's see how this holds over time.
 - **meter note:** 2, 4 (default), 8, 16 — Bottom of meter. A stopped Transport keeps its old meter until reset or the next downbeat.
 - **transport:** A (default), B, C, D, E, F, G, H, I, J, K, L, M, N, O, P — Named Transport A to P. Use the same ID on master and readers; one master per ID.
 - **clock:** CV (default), tap, midi in, midi out — CV sets rate. Tap aligns each quarter pulse; three taps set tempo. MIDI in follows transport. MIDI out sends clock while running.
+- **outputs:** off (default), on — Show the running level and start, stop and reset pulses.
 
 ## Jacks
 
 - **tempo** (CV input) — Stock exponential rate CV. 20 to 300 BPM, default 66. Click for BPM, Hz or ms. Turn left again at minimum for zero bias.
 - **run** (CV input) — Press to toggle. Right runs, left stops. Defaults running. Set stopped for an external gate. Threshold 0.5.
 - **reset** (CV input) — Press the encoder or send a rising gate at 0.5 to return to zero and apply the requested meter.
+- **running** (CV output; present when **outputs** is on) — High while the transport is running.
+- **start** (CV output; present when **outputs** is on) — One block when playback starts or resumes.
+- **stop** (CV output; present when **outputs** is on) — One block when playback stops.
+- **reset out** (CV output; present when **outputs** is on) — One block on reset, even while stopped.
 
 [Back to packages](README.md#the-good)

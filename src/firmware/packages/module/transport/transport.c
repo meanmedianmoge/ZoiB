@@ -16,8 +16,8 @@
 
 /* Controls and position */
 
-enum { TEMPO, RUN, RESET };
-enum { METER_BEATS, METER_NOTE, TRANSPORT_ID, CLOCK };
+enum { TEMPO, RUN, RESET, RUNNING, START, STOP, RESET_OUT };
+enum { METER_BEATS, METER_NOTE, TRANSPORT_ID, CLOCK, OUTPUTS };
 enum { RATE_CV, TAP, MIDI_SLAVE, MIDI_MASTER };
 
 enum { TAP_WINDOW = 16 };
@@ -57,6 +57,9 @@ struct transport {
     uint8_t following;
     uint32_t epoch;         /* last observed port relocation */
     zoib_result output;     /* independent of named timeline validity */
+    struct ztime_block observed;
+    uint32_t observed_reset;
+    uint8_t observed_running;
     struct taps taps;
 };
 
@@ -396,11 +399,29 @@ static void tap_update(struct taps *t, struct ztime_block now, int32_t cv,
     }
 }
 
+/* Match the previous block seen by Sync LFO and Sync Gate. Acquisition
+ * restores the level without inventing a transition. Block zero is never
+ * published, so a cleared observation cannot count as an adjacent sample. */
+static void transport_outputs(zinst_t *inst, struct transport *s, const struct ztime_sample *sample)
+{
+    int running = sample && sample->position.running;
+    int adjacent = sample && (s->observed.lo || s->observed.hi) &&
+                   ztime_equal(s->observed, ztime_prev(sample->block));
+    int reset = adjacent && sample->position.reset != s->observed_reset;
+    zmod_cv_out(inst, RUNNING, running ? 0x7fffffff : 0);
+    zmod_cv_out(inst, START, adjacent && running && !s->observed_running ? 0x7fffffff : 0);
+    zmod_cv_out(inst, STOP, adjacent && !running && s->observed_running ? 0x7fffffff : 0);
+    zmod_cv_out(inst, RESET_OUT, reset ? 0x7fffffff : 0);
+    s->observed = sample ? sample->block : (struct ztime_block){0};
+    s->observed_running = running;
+    s->observed_reset = sample ? sample->position.reset : 0;
+}
+
 static void transport_process(zinst_t *inst)
 {
     struct transport *s = inst->state;
 
-    if (!s || !s->owner || s->exhausted) {
+    if (!s || !s->owner) {
         return;
     }
 
@@ -409,8 +430,17 @@ static void transport_process(zinst_t *inst)
     if (rv == ZOIB_OK && dispatch == ZTIME_SKIP) {
         return;
     }
-    if (rv != ZOIB_OK) {
-        s->result = rv;
+    unsigned id = ZTIME_ID(inst->opt[TRANSPORT_ID]);
+    int outputs = inst->opt[OUTPUTS] == 1;
+    struct ztime_sample sample;
+    if (rv == ZOIB_OK)
+        rv = zmod_time_read(id, &s->status, outputs ? &sample : 0);
+    if (outputs) {
+        int own = rv == ZOIB_OK && s->status == ZTIME_MATCH && sample.owner == s->owner;
+        transport_outputs(inst, s, own ? &sample : 0);
+    }
+    if (rv != ZOIB_OK || s->exhausted) {
+        s->result = rv != ZOIB_OK ? rv : ZOIB_EIO;
         s->level = TEMPO_DIM;
         return;
     }
@@ -418,7 +448,6 @@ static void transport_process(zinst_t *inst)
     struct ztime_position *p = &s->position;
     unsigned numerator = (inst->opt[METER_BEATS] & 7u) + 1u;
     unsigned shift = (inst->opt[METER_NOTE] & 3u) + 1u;
-    unsigned id = ZTIME_ID(inst->opt[TRANSPORT_ID]);
 
     if (inst->opt[CLOCK] != TAP) {
         s->taps.previous = s->taps.bpm = s->taps.rising = s->taps.count = 0;
@@ -457,9 +486,6 @@ static void transport_process(zinst_t *inst)
         rv = ZOIB_EIO;
     }
     if (rv == ZOIB_OK) {
-        rv = zmod_time_read(id, &s->status, 0);
-    }
-    if (rv == ZOIB_OK) {
         rv = zmod_time_publish(&s->publisher, s->owner, id, p);
     }
     s->output = rv == ZOIB_OK && inst->opt[CLOCK] == MIDI_MASTER ? zmod_clock_master(id, s->owner) : ZOIB_OK;
@@ -496,6 +522,12 @@ static const struct zmod_spec transport = {
             .values = ZMOD_VALUES("CV", "tap", "midi in", "midi out"),
             .def = RATE_CV,
         },
+        [OUTPUTS] = {
+            .name = "outputs",
+            .help = "Show the running level and start, stop and reset pulses.",
+            .values = ZMOD_VALUES("off", "on"),
+            .def = 0,
+        },
     ),
 
     .jacks = ZMOD_JACKS(
@@ -512,6 +544,22 @@ static const struct zmod_spec transport = {
         [RESET] = ZMOD_CV_IN(
             .name = "reset",
             .help = "Press the encoder or send a rising gate at 0.5 to return to zero and apply the requested meter.",
+        ),
+        [RUNNING] = ZMOD_CV_OUT(
+            .name = "running", .when = OUTPUTS, .mask = 1 << 1,
+            .help = "High while the transport is running.",
+        ),
+        [START] = ZMOD_CV_OUT(
+            .name = "start", .when = OUTPUTS, .mask = 1 << 1,
+            .help = "One block when playback starts or resumes.",
+        ),
+        [STOP] = ZMOD_CV_OUT(
+            .name = "stop", .when = OUTPUTS, .mask = 1 << 1,
+            .help = "One block when playback stops.",
+        ),
+        [RESET_OUT] = ZMOD_CV_OUT(
+            .name = "reset out", .when = OUTPUTS, .mask = 1 << 1,
+            .help = "One block on reset, even while stopped.",
         ),
     ),
 
