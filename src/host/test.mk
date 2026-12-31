@@ -67,6 +67,7 @@ $(eval $(call host-test,ir,../test/ir.c host/libzoib/ir.c,-std=c11 -Ihost/libzoi
 $(eval $(call host-test,reset,../test/reset.c host/libzoib/session.c host/libzoib/monitor.c shared/wire/zlink.c,$(TEST_NATIVE) -Ihost/libzoib/include -Ihost/libzoib -ffunction-sections,$(TEST_GC) -lz))
 $(eval $(call host-test,modules,../test/modules.c,$(TEST_NATIVE),$(TEST_ZHOST) -lm))
 $(eval $(call host-test,iq,../test/iq.c,$(TEST_NATIVE),$(TEST_ZHOST) -lm))
+$(eval $(call host-test,pitchcv,../test/pitchcv.c firmware/native/firmware.c $(PROXY_SRC),$(TEST_NATIVE) -Ifirmware/lib,-lm))
 $(eval $(call host-test,nam_memory,../test/nam_memory.c,$(TEST_NATIVE) -Ifirmware/lib -Ifirmware/packages/module/nam,))
 $(eval $(call host-test,conv,../test/conv.c ../test/conv-cache.c,-std=c11 -DZOIB_HOST -Ifirmware/include -Ifirmware/lib -Ifirmware/native -Ifirmware/packages/module/conv,-lm,../test/conv.c:-fsanitize=thread))
 $(eval $(call host-test,display,../test/display.c host/libzoib/panel.c host/libzoib/display.c host/libzoib/render.c host/zoib/display.c host/zoib/render.c,-std=c11 -DZOIB_HOST -Ifirmware/include -Ihost/libzoib -Ihost/libzoib/include,))

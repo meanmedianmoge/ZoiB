@@ -31,7 +31,8 @@ and the CLI. IR Room uses compiled `.ZIR` files. To prepare a WAV, run
 Modules
 - Repitch, an updated pitch shifter with micro-shift and up to +/- 5 octaves
 - Slope Filter, an updated LPF/HPF with 12, 24, and 48 dB/oct slopes (stock uses 6)
-- Sync LFO & Transport MIDI
+- Sync LFO and [Transport](doc/packages/transport.md) with optional running, start, stop and reset CV outputs
+- [Poly Pitch](doc/packages/pitchcv.md), an experimental one-to-six-voice pitch detector with optional gates
 - [Sync Gate](doc/packages/syncgate.md), experimental quantized gates and start/end triggers
 - NAM A2 Lite, an amp and (drive) pedal modeler
 - IR Convolution, an IR loader/convolutional reverb
