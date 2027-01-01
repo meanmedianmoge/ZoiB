@@ -153,7 +153,10 @@ in `src/.obj/host/test/NAME/NAME.log` and prints it on failure.
   shared C headers. It also reads a synthetic package with the SDK and checks
   that both readers reject truncated or corrupted files.
 - `test/modules` checks Repitch pitch shifts, Transport and Sync LFO timing,
-  and the response of Slope Filter in both current and legacy layouts.
+  the response of Slope Filter in both current and legacy layouts, and saved
+  module options and jack positions.
+- `test/sched` checks callback order, cancellation and rearming.
+  `test/history` checks shared data visibility across block boundaries.
 - `test/iq` checks I/Q gain, phase and sideband rejection, and verifies that
   Slope Filter and I/Q keep their distinct IDs.
 - `test/sdmidi` exercises the SDMIDI v2 service and its SDFS v1 client against
@@ -161,10 +164,13 @@ in `src/.obj/host/test/NAME/NAME.log` and prints it on failure.
   check package uploads, replacement, read-back and directory paging.
 - `test/patchmid` shares the framed MIDI loopback with `test/sdmidi` and
   checks the round trips, wire bytes and patch scans for slot and parameter edits.
+- `test/edit_contract` compares SDK and direct PatchMid validation and
+  checks the resulting graph changes and write counts.
 - `test/patch_transfer` runs SDK uploads and downloads through the MONITOR
   MIDI router and PATCHMID. It checks raw and compressed blocks, zero padding,
   lost replies, checksum failures, activation delays and recovery. A simulated
-  PATCH provider holds the live image in memory. Graph validation and DSP
+  PATCH provider holds the live image in memory. Graph ticks advance
+  activation independently of status polls. Graph validation and DSP
   activation still need separate testing.
 - `test/display` and `test/reset` replay the steps needed by each case so
   a failure can be reproduced in isolation. For example, run
@@ -239,6 +245,11 @@ a confirmed send and read-back, an edited Euroburo patch, cancellation,
 a competing edit during confirmation and a failed load. No MIDI hardware
 or installed SDK is required. The default `test` target runs the native
 transfer tests independently of the desktop app.
+
+The integration target also compares saved module layouts with the native
+module runner. Set `ZOIB_RELEASE_ZIP` to the absolute path of the matching
+release archive to include the shipped descriptor check. Only that check
+is skipped when the archive is omitted from this target.
 
 # Source tree layout
 
