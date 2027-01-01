@@ -763,11 +763,102 @@ SUITE(sync_gate)
     RUN_TEST(armed_request_waits_for_the_start);
 }
 
+/* Compatibility examples, independent of generated layouts. The last byte
+ * is the raw saved FID. A dash is an absent jack, never a renumbered port.
+ * I/O = audio in/out, i/o = CV in/out. */
+static const struct saved_case {
+    const char *name;
+    uint8_t bytes[8];
+    unsigned overrides;
+    const char *slots;
+} saved_cases[] = {
+    {"Repitch", {2,0,0,0,0,0,0,2}, 0, "IiO"},
+    {"Repitch", {6,0,0,0,0,0,0,2}, 1, "IiO"},
+    {"Transport", {3,1,0,0,0,0,0,3}, 0, "iii----"},
+    {"Transport", {7,3,15,2,1,0,0,3}, 5, "iiioooo"},
+    {"Sync LFO", {0,0,0,0,0,0,0,4}, 0, "o--"},
+    {"Sync LFO", {0,0,0,0,0,1,0,4}, 7, "oi-"},
+    {"Sync LFO", {0,0,0,0,0,0,1,4}, 7, "o-i"},
+    {"Sync LFO", {6,7,5,3,15,1,1,4}, 7, "oii"},
+    {"I/Q", {0,0,0,0,0,0,0,15}, 0, "IOO"},
+    {"Sync Gate", {0,0,0,0,0,0,0,16}, 0, "iooo"},
+    {"Sync Gate", {15,7,6,9,0,0,0,16}, 4, "iooo"},
+    {"Buffer", {0,1,0,0,0,0,0,17}, 0, "I"},
+    {"Buffer", {15,5,0,0,0,0,0,17}, 2, "I"},
+    {"Head", {0,0,0,0,0,0,0,18}, 0, "i-O-"},
+    {"Head", {15,1,0,0,0,0,0,18}, 7, "--O-"},
+    {"Head", {15,0,7,0,0,0,0,18}, 7, "iiOi"},
+    {"Head", {15,1,7,15,6,1,0,18}, 7, "-iOi"},
+    {"Slope Filter", {0,1,1,0,0,0,0,192}, 0, "Ii-iO"},
+    {"Slope Filter", {1,2,0,0,0,0,0,192}, 3, "IiO--"},
+    {"Poly Pitch", {0,3,0,0,0,3,0,193}, 0, "Io-----------"},
+    {"Poly Pitch", {1,2,2,1,0,1,0,193}, 6, "Ioo----oo----"},
+    {"Poly Pitch", {5,5,6,1,1,2,0,193}, 6, "Ioooooooooooo"},
+};
+
+static zoib_result saved_instance(const struct saved_case *c, zinst_t **out)
+{
+    int options[7];
+    for (unsigned i = 0; i < c->overrides; ++i) options[i] = c->bytes[i];
+    return zhost_create(c->bytes[7], options, c->overrides, out);
+}
+
+TEST saved_options_and_jack_slots(const struct saved_case *c)
+{
+    zinst_t *m = NULL;
+    ASSERT_RC(ZOIB_OK, saved_instance(c, &m));
+    ASSERT_EQ(250, m->desc->id);
+    ASSERT_STR_EQ(c->name, m->desc->name);
+    ASSERT_EQ(sizeof c->bytes, sizeof m->opt);
+    ASSERT_MEM_EQ(c->bytes, m->opt, sizeof c->bytes);
+    const char *slot = c->slots;
+    for (zlist_t *n = m->jacks; n; n = n->next) {
+        const zjack_t *j = n->item;
+        ASSERT(*slot);
+        char role = !j ? '-' : j->type == ZJACK_AUDIO ?
+            (j->dir == ZJACK_IN ? 'I' : 'O') : (j->dir == ZJACK_IN ? 'i' : 'o');
+        ASSERT_EQ(*slot, role);
+        ++slot;
+    }
+    ASSERT_EQ(0, *slot);
+    zhost_destroy(m);
+    PASS();
+}
+
+SUITE(saved_layouts)
+{
+    for (unsigned i = 0; i < sizeof saved_cases / sizeof *saved_cases; ++i)
+        RUN_TESTp(saved_options_and_jack_slots, &saved_cases[i]);
+}
+
+/* Supply the same native instances to the optional desktop round-trip test. */
+static int print_saved_layouts(void)
+{
+    for (unsigned i = 0; i < sizeof saved_cases / sizeof *saved_cases; ++i) {
+        const struct saved_case *c = &saved_cases[i];
+        zinst_t *m = NULL;
+        if (saved_instance(c, &m) != ZOIB_OK) return 1;
+        for (unsigned k = 0; k < sizeof m->opt; ++k) printf("%02x", m->opt[k]);
+        printf("\t%u", c->overrides);
+        unsigned index = 0;
+        for (zlist_t *n = m->jacks; n; n = n->next, ++index) {
+            const zjack_t *j = n->item;
+            if (j) printf("\t%u:%s_%s:%s:%u", index, j->type == ZJACK_AUDIO ? "audio" : "cv",
+                          j->dir == ZJACK_IN ? "in" : "out", j->name, j->knob);
+        }
+        putchar('\n');
+        zhost_destroy(m);
+    }
+    return 0;
+}
+
 GREATEST_MAIN_DEFS();
 
 int main(int argc, char **argv)
 {
+    if (argc == 2 && !strcmp(argv[1], "--saved-layouts")) return print_saved_layouts();
     GREATEST_MAIN_BEGIN();
+    RUN_SUITE(saved_layouts);
     RUN_SUITE(repitch);
     RUN_SUITE(transport_outputs);
     RUN_SUITE(sync_lfo);

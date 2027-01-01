@@ -54,7 +54,7 @@ $(TEST_DIR)/fwlayout/fwlayout.h: $(ABI) build/syms.py | check-dirs
 	$(call step,GEN) $(PYTHON) build/syms.py $(@D)
 
 TEST_ZPK_SRC := $(ZPK_SRC) firmware/zpk/load.c firmware/zpk/hooks.c firmware/zpk/zpk_hooks.c \
-                firmware/boot/interfaces.c
+                firmware/boot/interfaces.c firmware/boot/zgraph.c
 $(eval $(call host-test,zpk,../test/zpk.c $(TEST_ZPK_SRC),$(TEST_NATIVE) -I$(TEST_DIR)/fwlayout,-lz))
 $(zpk_test_objs): $(TEST_DIR)/fwlayout/fwlayout.h
 
@@ -65,6 +65,7 @@ $(eval $(call host-test,sd-client,../test/sd-client.c host/libzoib/sd.c,$(TEST_S
 $(eval $(call host-test,graph,../test/graph.c host/libzoib/patch/graph.c,-std=c11 -Ihost/libzoib -Ihost/libzoib/include -Ihost/libzoib/patch,))
 $(eval $(call host-test,ir,../test/ir.c host/libzoib/ir.c,-std=c11 -Ihost/libzoib -Ihost/libzoib/include,-lm))
 $(eval $(call host-test,reset,../test/reset.c host/libzoib/session.c host/libzoib/monitor.c shared/wire/zlink.c,$(TEST_NATIVE) -Ihost/libzoib/include -Ihost/libzoib -ffunction-sections,$(TEST_GC) -lz))
+$(eval $(call host-test,sched,../test/sched.c firmware/boot/sched.c,$(TEST_NATIVE),))
 $(eval $(call host-test,history,../test/history.c,$(TEST_NATIVE),$(TEST_ZHOST) -lm))
 $(eval $(call host-test,modules,../test/modules.c,$(TEST_NATIVE),$(TEST_ZHOST) -lm))
 $(eval $(call host-test,iq,../test/iq.c,$(TEST_NATIVE),$(TEST_ZHOST) -lm))
@@ -86,9 +87,10 @@ $(eval $(call host-test,unity,../test/unity.c,$(TEST_NATIVE) -Ifirmware/lib,))
 $(eval $(call host-test,patch_wires,../test/patch_wires.c,-std=c11 $(TEST_FW),))
 $(eval $(call host-test,metrics,../test/metrics.c $(LINK_SRC),$(TEST_NATIVE) -Ihost/libzoib/include,$(TEST_ZOIB) -lz))
 $(eval $(call host-test,patchmid,../test/patchmid.c $(LINK_SRC),$(TEST_NATIVE) -Ihost/libzoib/include,$(TEST_ZOIB) -lz))
+$(eval $(call host-test,edit_contract,../test/edit_contract.c $(LINK_SRC),$(TEST_NATIVE) -Ihost/libzoib/include,$(TEST_ZOIB) -lz))
 $(eval $(call host-test,patch_transfer,../test/patch_transfer.c $(LINK_SRC),$(TEST_NATIVE) -Ihost/libzoib/include,$(TEST_ZOIB) -lz))
 $(eval $(call host-test,function_id,../test/function_id.c firmware/native/firmware.c firmware/packages/system/zbase/proxy.c firmware/boot/zgraph.c,$(TEST_NATIVE) -Ifirmware/lib,-lm))
-$(eval $(call host-test,submenu,../test/submenu.c,$(TEST_NATIVE),))
+$(eval $(call host-test,submenu,../test/submenu.c,$(TEST_NATIVE),-lz))
 
 .PHONY: test/zmods test/zpk-layout
 test: test/zmods test/zpk-layout
@@ -102,7 +104,7 @@ test/zmods:
 LIBRARIAN ?= ../../zoia_lib
 LIBRARIAN_PYTHON ?= $(PYTHON)
 .PHONY: test/librarian
-test/librarian: $(TEST_DIR)/patch_transfer/patch_transfer $(firstword $(TEST_ZOIB))
+test/librarian: $(TEST_DIR)/patch_transfer/patch_transfer $(firstword $(TEST_ZOIB)) $(TEST_DIR)/modules/modules
 	$(call step,TEST,librarian) $(LIBRARIAN_PYTHON) -B ../test/librarian.py "$(LIBRARIAN)" $^ $(if $(filter 1,$(verbose)),-v)
 
 .PHONY: test/cli

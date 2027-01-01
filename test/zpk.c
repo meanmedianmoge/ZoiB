@@ -1078,6 +1078,8 @@ TEST init_refusal_keeps_its_result_or_is_invalid(void)
     PASS();
 }
 
+#include "boot_plan.h"
+
 SUITE(names)
 {
     RUN_TEST(names_are_upper_case_digits_and_marks);
@@ -1172,5 +1174,6 @@ int main(int argc, char **argv)
     RUN_SUITE(hooks);
     RUN_SUITE(resolution);
     RUN_SUITE(binding);
+    RUN_SUITE(boot_plan);
     GREATEST_MAIN_END();
 }

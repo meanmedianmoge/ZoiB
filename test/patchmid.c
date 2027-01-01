@@ -5,6 +5,8 @@
 #include <stdio.h>
 
 static unsigned scans, writes, current = 10000;
+static unsigned observations_until_fault;
+static zoib_result observation_fault;
 static struct loopback bus;
 static struct zpatch_port focus;
 
@@ -16,6 +18,10 @@ static zoib_result observe_patch(struct zpatch_observation *o)
         .selected = focus.page != 0, .focus = focus,
         .meter = fw_dsp_meter, .block_cycles = fw_dsp_cycles
     };
+    if (observations_until_fault && !--observations_until_fault) {
+        if (observation_fault == ZOIB_EREVISION) ++o->revision;
+        else return observation_fault;
+    }
     return ZOIB_OK;
 }
 
@@ -82,6 +88,23 @@ static void panel_ports(zoib_patch *patch)
     assert(bus.messages == before);
 }
 
+static void check_post_write_failure(zoib_patch *p, unsigned cable, zoib_result fault)
+{
+    struct zoib_address a = {.first = {1,15,2}, .second = {2,4,1}, .cable = cable};
+    struct zoib_observation obs;
+    unsigned before = writes;
+    uint32_t next = 9;
+    observation_fault = fault;
+    observations_until_fault = 2;
+    assert(zoib_patch_checked_set(p, &a, 8192, 10000, 40, 123, 10001, &next) == fault);
+    assert(!observations_until_fault && writes == before + 1 && current == 8192 && next == 9);
+
+    /* Reconcile before a new edit. The failed call already changed the value. */
+    assert(!zoib_patch_observe(p, &obs) && obs.values == 8193);
+    assert(!zoib_patch_checked_set(p, &a, 10000, 8192, obs.slot, obs.revision, obs.values, &next));
+    assert(writes == before + 2 && current == 10000 && next == 10001);
+}
+
 int main(void)
 {
     static const struct patch_ops provider = {.observe = observe_patch, .param = set_param};
@@ -128,6 +151,11 @@ int main(void)
         assert(command(bad, n, &size) == ZOIB_EINVAL);
     }
     assert(writes == 4);
+    fw_load_state = 0;
+    for (unsigned cable = 0; cable <= 1; ++cable) {
+        check_post_write_failure(p, cable, ZOIB_EIO);
+        check_post_write_failure(p, cable, ZOIB_EREVISION);
+    }
     zoib_patch_destroy(p);
     zoib_destroy(s);
 }

@@ -4,22 +4,32 @@
 #define TEST_STOCK_PATCH_H
 #include <assert.h>
 #include <stdlib.h>
+#include <zlib.h>
 #include "../../src/firmware/packages/service/patchmid/live.h"
 
-static const zdesc_t oscillator = {.id = 14, .name = "oscillator"};
+static zdesc_t oscillator = {.id = 14, .name = "oscillator"};
 static const zdesc_t lfo = {.id = 5, .name = "lfo"};
 static zinst_t osc, added;
 static cable connection;
 static int connected;
 static zjack_t frequency, *fw_selected_jack;
 static zlist_t jack_node, osc_node, added_node, *modules, *fw_sort_index;
-static const struct fw_wire_graph *const fw_wire_graph = NULL;
+static const struct fw_wire_graph *fw_wire_graph;
+static const struct fw_wire_graph *wire_fixture(void);
+static zinst_t modulator;
+static zjack_t output_jack;
+static zlist_t mod_node, ports[4];
+static unsigned live_slot, clears, published, discarded;
+static unsigned lfo_state[2];
+static uint8_t osc_state;
+static char live_name[16];
+static void (*clear_done)(void);
 static unsigned fw_load_state, fw_dsp_meter, fw_dsp_cycles;
 static unsigned ticks_left, undo_clears, grid_turns, jack_turns, list_turns;
 static int option_editor;
 static void (*fw_screen_turn)(void), (*fw_ui_handlers[4])(void);
 
-static unsigned fw_current_slot(void) { return 7; }
+static unsigned fw_current_slot(void) { return live_slot; }
 static int fw_edit_active(void) { return option_editor; }
 static int fw_ui_blocked(void) { return 0; }
 static int fw_ui_page(void) { return 0; }
@@ -77,13 +87,20 @@ static int fw_list_index(const zlist_t *head, const void *item)
     return -1;
 }
 
+/* The file and live indices can differ. This swap is its own inverse. */
+static unsigned swap_lfo_jacks, strength_writes, wire_inserts, published_strength;
 static int fw_file_jack(const zdesc_t *d, unsigned i)
 {
     assert(d == &oscillator || d == &lfo);
+    if (swap_lfo_jacks && d == &lfo && (i == 1 || i == 3)) return 4 - i;
     return i;
 }
 static int fw_jack_index(const zdesc_t *d, unsigned i) { return fw_file_jack(d, i); }
-static const zdesc_t *fw_template_by_id(unsigned id) { return id == oscillator.id ? &oscillator : NULL; }
+static const zdesc_t *fw_template_by_id(unsigned id)
+{
+    if (id == lfo.id) return &lfo;
+    return id == oscillator.id ? &oscillator : NULL;
+}
 static int fw_template_listed(const zdesc_t *d) { return d == &oscillator; }
 static zinst_t *fw_inst_new(const zdesc_t *d, const uint8_t *opts, int page, int color,
                             unsigned key, int flag)
@@ -94,6 +111,14 @@ static zinst_t *fw_inst_new(const zdesc_t *d, const uint8_t *opts, int page, int
 }
 static void fw_insert_module(zinst_t *m)
 {
+    if (m == &osc || m == &modulator) {
+        assert(clears && (m == &modulator ? !modules : modules == &mod_node));
+        zlist_t *node = m == &osc ? &osc_node : &mod_node;
+        *node = (zlist_t){.item = m};
+        if (!modules) modules = node;
+        else modules->next = node;
+        return;
+    }
     assert(m == &added && modules == &osc_node);
     added_node = (zlist_t){.item = m, .next = modules};
     modules = &added_node;
@@ -111,13 +136,18 @@ static void *fw_wire_new(zjack_t *a, zjack_t *b)
 static void fw_set_strength(void *wire, unsigned value)
 {
     assert(wire == &connection);
+    ++strength_writes;
+    if (connection.strength == value) return; /* stock setter skips equal values */
     connection.strength = value;
     connection.gain = 1;
 }
 static void fw_insert_wire(void *wire)
 {
     assert(wire == &connection && !connected);
+    published_strength = connection.strength;
+    ++wire_inserts;
     connected = 1;
+    fw_wire_graph = wire_fixture();
 }
 static void fw_remove_module(zinst_t *m)
 {
@@ -126,6 +156,10 @@ static void fw_remove_module(zinst_t *m)
 }
 static void fw_inst_free_orig(zinst_t *m)
 {
+    if (clear_done) {
+        assert(m == &osc || m == &modulator);
+        return;
+    }
     assert(m == &osc && fw_screen_turn != fw_jack_turn);
     modules = NULL;
     fw_selected_jack = NULL;
@@ -134,6 +168,16 @@ void patch_free(zinst_t *m);
 static void fw_graph_tick_orig(void)
 {
     if (ticks_left && !--ticks_left) patch_free(&osc);
+    if (clear_done) {
+        for (zlist_t *n = modules; n; n = n->next) patch_free(n->item);
+        modules = NULL;
+        connected = 0;
+        fw_wire_graph = NULL;
+        memset(lfo_state, 0, sizeof lfo_state);
+        osc_state = frequency.knob = 0;
+        clear_done();
+        clear_done = NULL;
+    }
 }
 
 /* Unexpected firmware calls fail the test, including any attempt to start
@@ -142,31 +186,13 @@ static void fw_graph_tick_orig(void)
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 #define UNEXPECTED(result, name, args) static result name args { abort(); }
 UNEXPECTED(void, fw_move_module, (zinst_t *m, unsigned key, unsigned page))
-UNEXPECTED(void, fw_inst_free, (zinst_t *m))
 UNEXPECTED(void, fw_jack_delete, (zjack_t *j))
 UNEXPECTED(void, fw_disconnect, (void *w))
 UNEXPECTED(const zdesc_t *, fw_template_by_index, (unsigned i))
-UNEXPECTED(void, fw_decode_opts, (const uint8_t *a, uint8_t *b, const zdesc_t *d))
 UNEXPECTED(int, fw_module_before, (const void *a, const void *b))
 UNEXPECTED(int, fw_connection_before, (const void *a, const void *b))
-UNEXPECTED(zlist_t *, fw_sorted, (zlist_t *list, int (*before)(const void *, const void *)))
-UNEXPECTED(void, fw_free_nodes, (zlist_t **list))
-UNEXPECTED(const char *, fw_patch_name, (unsigned slot, int live))
-UNEXPECTED(void, fw_patch_set_name, (unsigned slot, int live, const char *name))
-UNEXPECTED(void, fw_legacy_color, (zinst_t *m))
-UNEXPECTED(unsigned, fw_encode_module, (zinst_t *m, unsigned *p, unsigned size))
-UNEXPECTED(unsigned, fw_encode_wires, (unsigned *p, zlist_t *wires, zlist_t *mods))
-UNEXPECTED(unsigned, fw_encode_stars, (unsigned *p, zlist_t *mods, zlist_t *wires))
-UNEXPECTED(const char *, fw_page_name, (unsigned i))
-UNEXPECTED(void, fw_set_page_name, (unsigned i, const char *name))
-UNEXPECTED(void, fw_set_page, (unsigned i))
-UNEXPECTED(unsigned, fw_patch_load_module, (zinst_t **m, unsigned *p, uint8_t *ok))
-UNEXPECTED(unsigned, fw_decode_wire, (void **w, unsigned *p, zlist_t *mods))
-UNEXPECTED(unsigned, fw_decode_stars, (unsigned *p, zlist_t *mods, zlist_t *wires))
-UNEXPECTED(void, fw_clear_graph, (void (*done)(void)))
-UNEXPECTED(uint32_t, mz_adler32, (uint32_t sum, const uint8_t *p, unsigned size))
 #undef UNEXPECTED
 #pragma GCC diagnostic pop
 void fw_free(void *p) { (void)p; abort(); }
-zlist_t *fw_list_append(zlist_t **head, void *item) { (void)head; (void)item; abort(); }
+#include "patch_image.h"
 #endif

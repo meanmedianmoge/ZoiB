@@ -24,6 +24,7 @@ static struct {
     uint32_t synced[2];             /* address and size of the last sync */
     struct zoib_provider providers[2];
     unsigned nprovider;
+    unsigned publications;
     unsigned published;             /* id of the last publication, or 0 */
 } fake_resident;
 
@@ -64,6 +65,7 @@ zoib_result zoib_find_provider(const struct zpk_name *name, struct zoib_provider
 
 void zoib_publish(const struct zoib_publication *publication)
 {
+    ++fake_resident.publications;
     fake_resident.published = publication->id;
 }
 

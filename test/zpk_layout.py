@@ -39,6 +39,13 @@ class ModuleIds(unittest.TestCase):
             with self.subTest(entry=entry), self.assertRaises(ValueError):
                 fids.registry(header.replace('};', f'    ZOIB_FID_{entry},\n}};'))
 
+    def test_registry_requires_one_decimal_assignment_per_line(self):
+        # These are valid C spellings but not the format read by build/fids.py.
+        header = fids.HEADER.read_text()
+        for spelling in ('0xC0,', '192, /* local */', '192, ZOIB_FID_EXTRA = 194,'):
+            with self.subTest(spelling=spelling), self.assertRaisesRegex(ValueError, 'invalid assignment'):
+                fids.registry(header.replace('ZOIB_FID_SLOPE = 192,', 'ZOIB_FID_SLOPE = ' + spelling))
+
     def test_zoib_reservations(self):
         for fid in range(192, 224):
             with self.subTest(fid=fid), self.assertRaisesRegex(ValueError, 'reserved'):

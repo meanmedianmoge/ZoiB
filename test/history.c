@@ -61,6 +61,60 @@ static enum greatest_test_res block(int index, int gain)
     PASS();
 }
 
+/* Two minimum-delay readers must agree even when the writer runs first.
+ * Rotate all six orders across more than two complete ring wraps. */
+TEST readers_see_previous_block_in_every_callback_order(void)
+{
+    CHECK_CALL(buffer(&writer, 0, 0));
+    CHECK_CALL(head(&early, Delay, 1, 0));
+    CHECK_CALL(head(&late, Delay, 1, 0));
+    zinst_t *order[][3] = {
+        {writer, early, late}, {early, writer, late}, {early, late, writer},
+        {writer, late, early}, {late, writer, early}, {late, early, writer},
+    };
+    int32_t previous[B] = {0};
+    for (int n = 0; n < 2 * (4800 / B + 1) + 6; ++n) {
+        ASSERT_RC(ZOIB_OK, zhost_time_begin_block());
+        for (int i = 0; i < B; ++i) in[i] = (n % 2 ? -1 : 1) * (n * B + i + 1);
+        ASSERT_RC(ZOIB_OK, zhost_write_audio(writer, Input, in, B));
+        for (int k = 0; k < 3; ++k)
+            ASSERT_RC(ZOIB_OK, zhost_process(order[n % 6][k]));
+        ASSERT_RC(ZOIB_OK, zhost_read_audio(early, Output, a, B));
+        ASSERT_RC(ZOIB_OK, zhost_read_audio(late, Output, b, B));
+        ASSERT_MEM_EQ(previous, a, sizeof a);
+        ASSERT_MEM_EQ(previous, b, sizeof b);
+        memcpy(previous, in, sizeof previous);
+    }
+    PASS();
+}
+
+TEST duplicate_writer_callback_cannot_replace_the_first_publication(void)
+{
+    CHECK_CALL(buffer(&writer, 0, 0));
+    CHECK_CALL(head(&early, Delay, 1, 0));
+    CHECK_CALL(head(&late, Delay, 1, 0));
+    CHECK_CALL(block(0, 1));
+    int32_t first[B], silence[B] = {0};
+    memcpy(first, in, sizeof first);
+    for (int i = 0; i < B; ++i) in[i] = -first[i];
+    ASSERT_RC(ZOIB_OK, zhost_write_audio(writer, Input, in, B));
+    ASSERT_RC(ZOIB_OK, zhost_process(writer));
+    CHECK_CALL(block(1, 1));
+    ASSERT_MEM_EQ(first, a, sizeof a);
+    ASSERT_MEM_EQ(first, b, sizeof b);
+
+    /* No writer in block 2. The resuming writer cannot fill the gap retroactively. */
+    ASSERT_RC(ZOIB_OK, zhost_time_begin_block());
+    CHECK_CALL(block(3, 1));
+    ASSERT_MEM_EQ(silence, a, sizeof a);
+    ASSERT_MEM_EQ(silence, b, sizeof b);
+    memcpy(first, in, sizeof first);
+    CHECK_CALL(block(4, 1));
+    ASSERT_MEM_EQ(first, a, sizeof a);
+    ASSERT_MEM_EQ(first, b, sizeof b);
+    PASS();
+}
+
 TEST extreme_delays_survive_ring_wrap(int size, int capacity)
 {
     CHECK_CALL(buffer(&writer, size, 0));
@@ -285,6 +339,8 @@ TEST grouped_taps_are_normalized_and_isolated(void)
 SUITE(history)
 {
     SET_TEARDOWN(teardown, NULL);
+    RUN_TEST(readers_see_previous_block_in_every_callback_order);
+    RUN_TEST(duplicate_writer_callback_cannot_replace_the_first_publication);
     RUN_TESTp(extreme_delays_survive_ring_wrap, 0, 4800);
     RUN_TESTp(extreme_delays_survive_ring_wrap, 5, 768000);
     RUN_TEST(duplicate_dispatch_gap_conflict_and_recreation);

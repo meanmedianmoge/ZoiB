@@ -16,6 +16,10 @@ static void setup(void *ctx)
 {
     (void)ctx;
     memset(&job, 0, sizeof job);
+    live_slot = 7;
+    clears = published = discarded = 0;
+    clear_done = NULL;
+    fw_wire_graph = NULL;
     used = serial = 0;
     ticks_left = undo_clears = grid_turns = jack_turns = list_turns = 0;
     option_editor = connected = 0;
@@ -176,6 +180,138 @@ TEST knob_write_keeps_focus_and_grid_only_capture(void)
     PASS();
 }
 
+/* Exercise the native BEGIN/COMMIT provider with controlled live changes. */
+static unsigned incoming[ZPATCH_WORDS], latest[ZPATCH_WORDS], actual[ZPATCH_WORDS];
+static const struct fw_wire_graph *wire_fixture(void)
+{
+    static zlist_t wire_link = {.item = &connection};
+    static struct wire_group group = {.wires = &wire_link};
+    static zlist_t group_node = {.item = &group};
+    static const struct fw_wire_graph graph = {.groups = &group_node};
+    return &graph;
+}
+
+static void setup_replacement(void *ctx)
+{
+    setup(ctx);
+    modulator = (zinst_t){.desc = &lfo, .key = 24, .color = 3, .jacks = ports};
+    output_jack = (zjack_t){.inst = &modulator, .dir = ZJACK_OUT, .type = ZJACK_CV};
+    for (int i = 0; i < 3; ++i) ports[i].next = &ports[i+1];
+    ports[3].item = &output_jack;
+    mod_node = (zlist_t){.item = &modulator, .next = &osc_node};
+    modules = &mod_node;
+    frequency.knob = 1234;
+    lfo_state[0] = 10;
+    lfo_state[1] = 20;
+    osc_state = 30;
+    memcpy(live_name, "Original", 9);
+    fw_set_strength(fw_wire_new(&output_jack, &frequency), 9000);
+    fw_insert_wire(&connection);
+    assert(patch_graph_ops.capture(incoming) == ZOIB_OK);
+    memcpy(incoming + 1, "Incoming", 9);
+}
+
+enum live_change { SAVED_ONLY, KNOB, CABLE_GAIN, DISCONNECT, SLOT };
+
+TEST replacement_guard(enum live_change change)
+{
+    struct zpatch_observation before, after;
+    ASSERT_RC(ZOIB_OK, patch_graph_ops.observe(&before));
+    ASSERT_RC(ZOIB_OK, patch_graph_ops.begin());
+    unsigned guard = job.guard;
+    switch (change) {
+    case SAVED_ONLY: ++lfo_state[1]; ++osc_state; break;
+    case KNOB: ++frequency.knob; break;
+    case CABLE_GAIN: fw_set_strength(&connection, 9001); break;
+    case DISCONNECT: connected = 0; fw_wire_graph = NULL; break;
+    case SLOT: ++live_slot; break;
+    }
+    ASSERT_RC(ZOIB_OK, patch_graph_ops.observe(&after));
+    ASSERT_EQ(change == DISCONNECT || change == SLOT, before.revision != after.revision);
+    ASSERT_EQ(change == KNOB || change == CABLE_GAIN || change == DISCONNECT,
+              before.values != after.values);
+    ASSERT_RC(ZOIB_OK, patch_graph_ops.capture(latest));
+    int pending = 0;
+    zoib_result result = patch_graph_ops.replace(incoming, incoming[0], &pending);
+    ASSERT_EQ(change == KNOB || change == CABLE_GAIN || change == DISCONNECT,
+              fingerprint() != guard);
+    ASSERT_MEM_EQ(latest, previous, sizeof latest);
+    if (change != SAVED_ONLY) {
+        ASSERT_RC(ZOIB_ESTALE, result);
+        ASSERT(!job.armed && !job.pending && !job.incoming && !clear_done);
+        ASSERT(!clears && !published);
+        patch_tick();
+        ASSERT_RC(ZOIB_OK, patch_graph_ops.capture(actual));
+        ASSERT_MEM_EQ(latest, actual, sizeof latest);
+        ASSERT_EQ(after.slot, fw_current_slot());
+        /* A new BEGIN can authorize a deliberate replacement of the changed graph. */
+        ASSERT_RC(ZOIB_OK, patch_graph_ops.begin());
+        result = patch_graph_ops.replace(incoming, incoming[0], &pending);
+    }
+    ASSERT_RC(ZOIB_OK, result);
+    ASSERT(pending && job.incoming == incoming && clears == 1 && !published);
+    patch_tick();
+    ASSERT_RC(ZOIB_OK, patch_graph_ops.status(&pending));
+    ASSERT(!pending && !job.incoming && published == 1 && !discarded);
+    ASSERT_RC(ZOIB_OK, patch_graph_ops.capture(actual));
+    ASSERT_MEM_EQ(incoming, actual, sizeof actual);
+    PASS();
+}
+
+TEST failed_build_restores_commit_time_private_bytes(void)
+{
+    /* An absent stock output passes preflight, then fails jack resolution
+     * after both provisional modules have been constructed. */
+    unsigned *first = incoming + 6;
+    unsigned *second = first + first[0];
+    unsigned *wires = second + second[0];
+    ASSERT_EQ(1u, wires[0]);
+    ASSERT_EQ(3u, wires[2]);
+    wires[2] = 127;
+    ASSERT_RC(ZOIB_OK, patch_graph_ops.begin());
+    lfo_state[0] = 101;
+    lfo_state[1] = 202;
+    osc_state = 77;
+    ASSERT_RC(ZOIB_OK, patch_graph_ops.capture(latest));
+    ASSERT(memcmp(previous, latest, sizeof latest));
+    int pending;
+    ASSERT_RC(ZOIB_OK, patch_graph_ops.replace(incoming, incoming[0], &pending));
+    ASSERT(pending && job.incoming == incoming && !published);
+    ASSERT_MEM_EQ(latest, previous, sizeof latest);
+    patch_tick();
+    ASSERT_RC(ZOIB_ERESTORED, patch_graph_ops.status(&pending));
+    ASSERT(!job.pending && !job.incoming && !clear_done);
+    ASSERT_EQ(2u, discarded);
+    ASSERT_EQ(1u, published);
+    ASSERT_RC(ZOIB_OK, patch_graph_ops.capture(actual));
+    ASSERT_MEM_EQ(latest, actual, sizeof latest);
+    ASSERT_EQ(101u, lfo_state[0]);
+    ASSERT_EQ(202u, lfo_state[1]);
+    ASSERT_EQ(77u, osc_state);
+
+    wires[2] = 3;
+    ASSERT_RC(ZOIB_OK, patch_graph_ops.begin());
+    ASSERT_RC(ZOIB_OK, patch_graph_ops.replace(incoming, incoming[0], &pending));
+    ASSERT(pending);
+    patch_tick();
+    ASSERT_RC(ZOIB_OK, patch_graph_ops.status(&pending));
+    ASSERT(!pending && published == 2);
+    ASSERT_RC(ZOIB_OK, patch_graph_ops.capture(actual));
+    ASSERT_MEM_EQ(incoming, actual, sizeof actual);
+    PASS();
+}
+
+SUITE(replacement)
+{
+    SET_SETUP(setup_replacement, NULL);
+    RUN_TESTp(replacement_guard, SAVED_ONLY);
+    RUN_TESTp(replacement_guard, KNOB);
+    RUN_TESTp(replacement_guard, CABLE_GAIN);
+    RUN_TESTp(replacement_guard, DISCONNECT);
+    RUN_TESTp(replacement_guard, SLOT);
+    RUN_TEST(failed_build_restores_commit_time_private_bytes);
+}
+
 SUITE(submenu)
 {
     SET_SETUP(setup, NULL);
@@ -194,5 +330,6 @@ int main(int argc, char **argv)
 {
     GREATEST_MAIN_BEGIN();
     RUN_SUITE(submenu);
+    RUN_SUITE(replacement);
     GREATEST_MAIN_END();
 }
