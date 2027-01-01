@@ -1,3 +1,11 @@
+# Unreleased: v2.6.2
+
+- Fix a false timeout in libzoib and the CLI when the host clock reports a time earlier than the start of a reply wait. Return ZOIB_EIO without retransmitting the request. Keep normal retries and the patch activation deadline unchanged.
+- Expand regression tests for live edits, transfer recovery, package loading, saved module layouts, scheduler ordering and shared audio history. Fix a Linux GCC build failure in the new edit tests.
+- Add repository guidance, architecture notes and a test map under doc/agents/.
+
+No firmware or SD card update is needed for users running 2.6.1. Host ABI 5 is unchanged.
+
 # 2026-12-31: v2.6.1
 
 - Add optional phase and swing CV inputs to Sync LFO. Keep existing waveform timing and output jack 0. Changing phase alone cannot fire a trigger.

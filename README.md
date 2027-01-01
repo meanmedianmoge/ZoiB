@@ -4,6 +4,28 @@ ZoiB is an unofficial firmware extension for the ZOIA, allowing full control ove
 
 Using this alt firmware in combination with the ZOIA Librarian (https://github.com/meanmedianmoge/zoia_lib) is recommended, as the app allows for quick installation and management of the extra modules & settings as well as communication of MIDI to perform Live Editing of patches on the hardware while connected.
 
+## Updating to ZoiB 2.6.2
+
+**From 2.6.1, leave the pedal and SD card as they are.** This update fixes
+a false MIDI reply timeout in the CLI and host SDK. No firmware, loader,
+module or patch changes are required.
+
+- **CLI users** can replace the executable for their platform and run
+  `zoib status`, `./zoib-macos status` or `zoib.exe status` with the usual
+  MIDI port selection.
+- **SDK users** should rebuild or replace `libzoib` and relink applications
+  that embed it. Host ABI 5 is unchanged.
+- **ZOIA Librarian** bundles its own SDK. Replacing the standalone CLI
+  leaves Librarian’s copy unchanged.
+
+If the host clock reports a time earlier than the start of a reply wait,
+the SDK returns `ZOIB_EIO` without retransmitting the request. The pedal
+may already have applied the change. Check the active slot and read back
+the patch before repeating an edit or transfer.
+
+**From 2.6.0 or 2.5.1**, follow the 2.6.1 upgrade steps below for the
+pedal, then update the host tools as described above.
+
 ## Updating to ZoiB 2.6.1
 
 ZoiB 2.6.1 uses ZPK v4. The resident 5.41 image is unchanged from 2.5.1.
