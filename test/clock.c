@@ -1,12 +1,16 @@
 /* SDK session (libzoib) timing and retries over a fake transport and clock. */
 #include <assert.h>
 #include <inttypes.h>
+#include <string.h>
 #include "zoib.h"
 #include "test.h"
 
 struct fake {
     uint64_t now;
-    unsigned sends, reads;
+    unsigned sends, reads, regress_on_send, samples;
+    int check_replay;
+    uint8_t first_frame[64];
+    size_t first_size;
     zoib_result clock_error, delay_error;
 };
 
@@ -14,6 +18,10 @@ static zoib_result monotonic_ms(void *ctx, uint64_t *out)
 {
     struct fake *f = ctx;
     if (f->clock_error) return f->clock_error;
+    /* Step back on the first deadline check after the start sample. */
+    if (f->regress_on_send && f->sends == f->regress_on_send && ++f->samples == 2) {
+        --f->now;
+    }
     *out = f->now;
     return ZOIB_OK;
 }
@@ -30,6 +38,14 @@ static zoib_result transmit(void *ctx, const uint8_t *bytes, size_t size)
 {
     struct fake *f = ctx;
     assert(bytes && size);
+    f->samples = 0;
+    if (!f->sends) {
+        assert(size <= sizeof f->first_frame);
+        memcpy(f->first_frame, bytes, size);
+        f->first_size = size;
+    } else if (f->check_replay) {
+        assert(size == f->first_size && !memcmp(bytes, f->first_frame, size));
+    }
     ++f->sends;
     return ZOIB_OK;
 }
@@ -104,11 +120,47 @@ TEST create_accepts_complete_io(void)
 
 TEST ping_times_out_after_all_attempts(void)
 {
+    f.check_replay = 1;
     ASSERT_RC(ZOIB_OK, create());
     ASSERT_RC(ZOIB_ETIMEDOUT, zoib_ping(s));
     ASSERT_EQ_FMT(2u, f.sends, "%u");
     ASSERT_EQ_FMT(4u, f.reads, "%u");
     ASSERT_EQ_FMT((uint64_t)14, f.now, "%" PRIu64);
+    PASS();
+}
+
+TEST ping_backward_step_stops_without_retry(void)
+{
+    f.now = 100;
+    ASSERT_RC(ZOIB_OK, create());
+    f.regress_on_send = 1;
+    ASSERT_RC(ZOIB_EIO, zoib_ping(s));
+    ASSERT_EQ(1u, f.sends);
+    ASSERT_EQ(0u, f.reads);
+    ASSERT_EQ(99u, f.now);
+
+    /* A new request on the same session still gets its full retry budget. */
+    f.now = 101;
+    f.sends = 0;
+    f.regress_on_send = 0;
+    f.check_replay = 1;
+    ASSERT_RC(ZOIB_ETIMEDOUT, zoib_ping(s));
+    ASSERT_EQ(2u, f.sends);
+    ASSERT_EQ(4u, f.reads);
+    ASSERT_EQ(115u, f.now);
+    PASS();
+}
+
+TEST ping_backward_step_on_retry_reports_clock_error(void)
+{
+    f.now = 100;
+    ASSERT_RC(ZOIB_OK, create());
+    f.check_replay = 1;
+    f.regress_on_send = 2;
+    ASSERT_RC(ZOIB_EIO, zoib_ping(s));
+    ASSERT_EQ(2u, f.sends);
+    ASSERT_EQ(2u, f.reads); /* only the first attempt reaches receive */
+    ASSERT_EQ(106u, f.now);
     PASS();
 }
 
@@ -156,6 +208,8 @@ SUITE(ping)
     SET_SETUP(setup, NULL);
     SET_TEARDOWN(teardown, NULL);
     RUN_TEST(ping_times_out_after_all_attempts);
+    RUN_TEST(ping_backward_step_stops_without_retry);
+    RUN_TEST(ping_backward_step_on_retry_reports_clock_error);
     RUN_TEST(ping_clock_timeout_is_not_receive_timeout);
 }
 
