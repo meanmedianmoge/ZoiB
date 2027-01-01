@@ -142,7 +142,38 @@ def fixture():
     return raw
 
 
+class Interface(c.Structure):
+    _fields_ = [('name', c.c_char * 64), ('version', c.c_uint16), ('slots', c.c_uint16), ('provided', c.c_int)]
+
+
+Visitor = c.CFUNCTYPE(c.c_int, c.c_void_p, c.POINTER(Interface))
+
+
 class SDK(unittest.TestCase):
+    def test_interface_visitor(self):
+        raw = fixture()
+        info = Info()
+        calls = []
+
+        @Visitor
+        def visit(context, ptr):
+            item = ptr.contents
+            calls.append((context, item.name, item.version, item.slots, item.provided))
+            return context or 0
+
+        def inspect(context):
+            blob = Blob(bytes(raw), len(raw))
+            return sdk.zoib_pkg_info_with_interfaces(c.byref(blob), c.byref(info), visit, context)
+
+        self.assertEqual(inspect(5), 5)
+        self.assertEqual(info.name, b'')
+        self.assertEqual(inspect(None), 0)
+        self.assertEqual(info.name, b'TRANSPRT')
+        raw[-1] ^= 1
+        self.assertNotEqual(inspect(None), 0)
+        self.assertEqual(calls, [(ctx, b'SCHED', 1, 3, 0) for ctx in (5, None)])
+
+
     def inspect(self, raw):
         blob = Blob(bytes(raw), len(raw))
         info = Info()
@@ -206,4 +237,6 @@ if __name__ == '__main__':
     sdk = c.CDLL(str(Path(sys.argv.pop(1)).resolve()))
     sdk.zoib_pkg_info.argtypes = [c.POINTER(Blob), c.POINTER(Info)]
     sdk.zoib_pkg_info.restype = c.c_int
+    sdk.zoib_pkg_info_with_interfaces.argtypes = [c.POINTER(Blob), c.POINTER(Info), Visitor, c.c_void_p]
+    sdk.zoib_pkg_info_with_interfaces.restype = c.c_int
     unittest.main()

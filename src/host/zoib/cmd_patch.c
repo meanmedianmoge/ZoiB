@@ -43,7 +43,7 @@ static const char transfer[] =
     "Return to the patch grid and leave the controls alone during transfer.\n"
     "Use Save on the pedal to keep changes.";
 
-static const struct operand file[] = { { .name = "<file>" }, {0} };
+static const struct operand file[] = { { "<file>", .summary = "Local file path." }, {0} };
 static const struct command children[] = {
     { .name = "get", .connected = get, .operands = file,
       .summary = "write the live patch to a 32768-byte file, overwriting the target",

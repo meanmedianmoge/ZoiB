@@ -4,8 +4,6 @@
 #include "platform.h"
 #include <stdlib.h>
 
-const char root_usage[] = "zoib <command> [options] [args]";
-const char global_title[] = "Global options";
 
 static int device(struct invocation *cmd, const struct option *o, const char *value)
 {
@@ -58,12 +56,12 @@ static const struct option options[] = {
     {0}
 };
 
-extern const struct command cmd_ping, cmd_status, cmd_metrics, cmd_reset, cmd_install;
+extern const struct command cmd_ping, cmd_status, cmd_metrics, cmd_reset, cmd_pkg;
 extern const struct command cmd_midi, cmd_sd, cmd_panel, cmd_patch, cmd_nam, cmd_ir, cmd_live, cmd_manual;
 
 const struct command cmd_zoib = { .name = "zoib", .options = options };
 const struct command *const commands[] = {
-    &cmd_ping, &cmd_status, &cmd_metrics, &cmd_reset, &cmd_install,
+    &cmd_ping, &cmd_status, &cmd_metrics, &cmd_reset, &cmd_pkg,
     &cmd_midi, &cmd_sd, &cmd_panel, &cmd_patch, &cmd_nam, &cmd_ir,
 #ifdef ZOIB_JACK
     &cmd_live,

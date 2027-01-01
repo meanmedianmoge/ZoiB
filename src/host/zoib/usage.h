@@ -2,12 +2,9 @@
 #define ZOIB_CLI_USAGE_H
 #include "commands.h"
 
-enum layout { TERMINAL, MARKDOWN };
-extern const char root_usage[], help_usage[], global_title[];
 enum help_mode help_token(const struct invocation *, const char *word);
-void usage(FILE *, const struct path *, enum layout);
-void option_help(FILE *, const struct path *, enum layout);
-void section(const char *title);
-void all_commands(enum layout);
-void describe(FILE *, const struct path *);
+void command_index(FILE *);
+void describe(FILE *, struct path);
+void manual_start(FILE *);
+void manual_commands(FILE *);
 #endif

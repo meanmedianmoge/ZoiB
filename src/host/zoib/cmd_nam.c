@@ -34,7 +34,7 @@ static const char notes[] =
 static const struct command children[] = {
     { .name = "compile", .run = compile, .detail = notes, .options = options,
       .operands = (const struct operand[]){
-          { .name = "<capture.nam>" }, { "<file.ZNA>", .parse = filename }, {0} },
+          { "<capture.nam>", .summary = "Input NAM capture." }, { "<file.ZNA>", .summary = "Compiled NAM model.", .parse = filename }, {0} },
       .summary = "prepare a new A2-Lite file for SD" },
     {0}
 };

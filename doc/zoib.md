@@ -14,10 +14,13 @@ This reference shows the Linux commands. On macOS, see
 
 ## SYNOPSIS
 
-    zoib <command> [options] [args]
-    zoib help [options] [<command> [<subcommand>]]
+    zoib <command> [options] [<argument>...]
+    zoib help [<command> [<subcommand>]]
+    zoib help -a
 
-* `-a, --all`: show complete help for all commands
+## HELP OPTIONS
+
+* `-a, --all`: list all commands
 
 Replace `<name>` with a value. Brackets mark optional arguments,
 a vertical bar separates alternatives and `...` allows repetition.
@@ -55,7 +58,9 @@ NAM and IR compilation also work without a pedal.
 
 * `zoib metrics [options] [<filter>]`: package and live module metrics
 
-Filter by a case-insensitive substring of PACKAGE.name. Missing services are skipped.
+  * `[<filter>]`: Case-insensitive substring of PACKAGE.name.
+
+Missing services are skipped.
 POWF and SRAM report counters. NAM and CONV use PATCHMID CV outputs.
 Instance rows include the graph index and page:cell, all zero based.
 
@@ -66,10 +71,26 @@ audio and discards unsaved edits and RAM-only package installs.
 The CLI sends reset once and checks for restart for about 30 seconds.
 After a timeout, check the pedal with zoib status before trying again.
 
-* `zoib install [options] <file>...`: install one or more .zpk packages in RAM
+### zoib pkg
 
-Install dependencies first. A RAM install lasts until reboot. To load
-packages at startup, copy matching files to /ZOIB/ on the SD card.
+inspect packages or load them into RAM
+
+* `zoib pkg info [options] <file>`: inspect a local .zpk file offline
+
+  * `<file>`: Local .zpk file.
+
+Check metadata and checksums without MIDI. Each required interface
+needs a provider with the same name, version and slot count.
+The loader makes the final compatibility checks.
+
+    zoib pkg info extras/plan.zpk
+
+* `zoib pkg load [options] <file>...`: load .zpk files into RAM until reboot
+
+  * `<file>...`: Local .zpk files in load order, dependencies first.
+
+The alias 'zoib install' also loads packages into RAM. For startup,
+copy matching files to /ZOIB/ on the SD card.
 
 ### zoib midi
 
@@ -79,6 +100,8 @@ Raw MIDI uses the first listed device unless --dev or ZOIB_DEV is set.
 JACK device order: pedal output, pedal input
 
 * `zoib midi list [options] [raw|jack]`: MIDI sources and destinations (default: raw)
+
+  * `[raw|jack]`: MIDI backend to enumerate.
 
 ### zoib sd
 
@@ -93,11 +116,21 @@ Keep it inserted and stay out of the SD menu during transfers.
 
 * `zoib sd stat [options] <name>`: file size
 
+  * `<name>`: Filename in /ZOIB/ on the SD card.
+
 * `zoib sd rm [options] <name>`: permanently delete one file from /ZOIB/
+
+  * `<name>`: Filename in /ZOIB/ on the SD card.
 
 * `zoib sd get [options] <name> <file>`: copy an SD file to a new local file
 
+  * `<name>`: Filename in /ZOIB/ on the SD card.
+  * `<file>`: Local file path.
+
 * `zoib sd put [options] <file> [<name>]`: create or overwrite an SD file (default name from local file)
+
+  * `<file>`: Local file path.
+  * `[<name>]`: Filename in /ZOIB/ on the SD card.
 
 ### zoib panel
 
@@ -118,18 +151,30 @@ video stream to stdout. Pipe it to a player such as ffplay.
 
 * `zoib panel press [options] <key>...`: chord press, reverse-order release
 
+  * `<key>...`: Panel key name.
+
 keys: 0..39, shift, back, page-left, page-right, encoder-push, stomp-left, stomp-middle, stomp-right
 gestures: unacknowledged MIDI CC; shift precedes other keys
 
 * `zoib panel down [options] <key>`: key held until 'up'
 
+  * `<key>`: Panel key name.
+
 * `zoib panel up [options] <key>`: key release
+
+  * `<key>`: Panel key name.
 
 * `zoib panel turn [options] <detents>`: encoder rotation (-64..63)
 
+  * `<detents>`: Signed encoder movement from -64 to 63.
+
 * `zoib panel stomp [options] left|middle|right`: footswitch press and release
 
+  * `left|middle|right`: Footswitch to press.
+
 * `zoib panel bypass [options] engage|bypass|toggle`: bypass state change
+
+  * `engage|bypass|toggle`: Bypass action.
 
 ### zoib patch
 
@@ -144,7 +189,11 @@ zoib help patch commands.
 
 * `zoib patch get [options] <file>`: write the live patch to a 32768-byte file, overwriting the target
 
+  * `<file>`: Local file path.
+
 * `zoib patch put [options] <file>`: replace the live patch from a trusted 32768-byte file, discarding unsaved edits
+
+  * `<file>`: Local file path.
 
 ### zoib nam
 
@@ -157,6 +206,9 @@ Copy the result to /ZOIB/ on your SD card.
 
 * `zoib nam compile [options] <capture.nam> <file.ZNA>`: prepare a new A2-Lite file for SD
 
+  * `<capture.nam>`: Input NAM capture.
+  * `<file.ZNA>`: Compiled NAM model.
+
   * `--peak-db <dBFS>`: Expected input peak, -18..0 (default: 0)
 
 ### zoib ir
@@ -168,6 +220,9 @@ Copy the result to /ZOIB/ on your SD card.
 
 * `zoib ir compile [options] <impulse.wav> <file.ZIR>`: prepare a new IR file for SD
 
+  * `<impulse.wav>`: Input impulse response.
+  * `<file.ZIR>`: Compiled impulse response.
+
 ## DEVELOPER COMMANDS
 
 ### zoib live
@@ -177,6 +232,8 @@ native DSP modules
 * `zoib live list [options]`: function IDs, options and jacks
 
 * `zoib live run [options] <fid>`: single module at 48 kHz
+
+  * `<fid>`: Module function ID from live list.
 
   * `-b, --backend <name>`: Audio backend (default: jack)
   * `-n, --name <name>`: Audio client name
@@ -192,7 +249,7 @@ from 0 to 65535. Check any option conditions on that jack.
 While running, type knob 1=32768 to change jack 1, or quit to stop.
 This example runs Slope Filter in high-pass mode with cutoff at midpoint.
 
-    zoib live run 17 -o 0=1 -k 1=32768
+    zoib live run 192 -o 0=1 -k 1=32768
 
 ## EXIT STATUS
 

@@ -96,16 +96,16 @@ static zoib_result remove_file(struct device *d, const struct invocation *cmd)
 static const struct command children[] = {
     { .name = "ls", .connected = list, .summary = "filenames and sizes", .detail = notes },
     { .name = "stat", .connected = info, .summary = "file size", .detail = notes,
-      .operands = (const struct operand[]){ { "<name>", .parse = name }, {0} } },
+      .operands = (const struct operand[]){ { "<name>", .summary = "Filename in /ZOIB/ on the SD card.", .parse = name }, {0} } },
     { .name = "rm", .connected = remove_file, .detail = notes,
       .summary = "permanently delete one file from /ZOIB/",
-      .operands = (const struct operand[]){ { "<name>", .parse = name }, {0} } },
+      .operands = (const struct operand[]){ { "<name>", .summary = "Filename in /ZOIB/ on the SD card.", .parse = name }, {0} } },
     { .name = "get", .connected = get, .summary = "copy an SD file to a new local file", .detail = notes,
-      .operands = (const struct operand[]){ { "<name>", .parse = name }, { .name = "<file>" }, {0} } },
+      .operands = (const struct operand[]){ { "<name>", .summary = "Filename in /ZOIB/ on the SD card.", .parse = name }, { "<file>", .summary = "Local file path." }, {0} } },
     { .name = "put", .connected = put, .detail = notes,
       .summary = "create or overwrite an SD file (default name from local file)",
       .operands = (const struct operand[]){
-          { .name = "<file>" }, { "<name>", .optional = 1, .parse = name }, {0} } },
+          { "<file>", .summary = "Local file path." }, { "<name>", .summary = "Filename in /ZOIB/ on the SD card.", .optional = 1, .parse = name }, {0} } },
     {0}
 };
 

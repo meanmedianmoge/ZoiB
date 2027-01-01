@@ -101,3 +101,14 @@ ZOIB_RELEASE_ZIP=/absolute/path/to/release.zip make -C src test/librarian \
 ~~~
 
 Check the actual packaged desktop library and resources separately. Keep host, target build and physical device results distinct.
+
+### Offline package inspection
+
+[Monitor](../../src/host/libzoib/monitor.c) shares ZPK validation between RAM delivery,
+`zoib_pkg_info` and `zoib_pkg_info_with_interfaces`. The latter visits borrowed
+records after metadata and checksum validation. [Package commands](../../src/host/zoib/cmd_pkg.c)
+use that API for offline inspection. The parser maps `install` to `pkg load`.
+Keep [help and the manual](../../src/host/zoib/usage.c) derived from command descriptors.
+Run `make -C src test/zpk-layout` for visitor behavior and `make -C src test/cli`
+on Linux for command discovery. The macOS and Windows runners also exercise
+offline inspection and the alias.

@@ -25,6 +25,7 @@ struct option {
  * Omitted optional operands call parse with index == argc for defaulting. */
 struct operand {
     const char *name;
+    const char *summary;
     int optional, repeat;
     int (*parse)(struct invocation *, int index);
 };

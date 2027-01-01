@@ -16,7 +16,7 @@ static const char notes[] =
 static const struct command children[] = {
     { .name = "compile", .run = compile, .detail = notes,
       .operands = (const struct operand[]){
-          { .name = "<impulse.wav>" }, { "<file.ZIR>", .parse = filename }, {0} },
+          { "<impulse.wav>", .summary = "Input impulse response." }, { "<file.ZIR>", .summary = "Compiled impulse response.", .parse = filename }, {0} },
       .summary = "prepare a new IR file for SD" },
     {0}
 };

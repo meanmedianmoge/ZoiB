@@ -165,7 +165,7 @@ static zoib_result bypass(struct device *d, const struct invocation *cmd)
     return zoib_panel_bypass(d->session, cmd->channel, args->bypass);
 }
 
-static const struct operand one_key[] = { { "<key>", .parse = key }, {0} };
+static const struct operand one_key[] = { { "<key>", .summary = "Panel key name.", .parse = key }, {0} };
 static const struct command children[] = {
     { .name = "display", .connected = display, .options = display_options,
       .summary = "show the pedal's OLED on the host",
@@ -175,15 +175,15 @@ static const struct command children[] = {
       .example = "zoib panel display -f y4m | ffplay -f yuv4mpegpipe -i -" },
     { .name = "state", .connected = state, .summary = "LEDs and handlers (requires panel.zpk)" },
     { .name = "press", .connected = press, .summary = "chord press, reverse-order release", .notes = key_notes,
-      .operands = (const struct operand[]){ { "<key>", .repeat = MAX_KEYS, .parse = key }, {0} } },
+      .operands = (const struct operand[]){ { "<key>", .summary = "Panel key name.", .repeat = MAX_KEYS, .parse = key }, {0} } },
     { .name = "down", .connected = down, .operands = one_key, .summary = "key held until 'up'", .detail = key_notes },
     { .name = "up", .connected = up, .operands = one_key, .summary = "key release", .detail = key_notes },
     { .name = "turn", .connected = turn, .summary = "encoder rotation (-64..63)",
-      .operands = (const struct operand[]){ { "<detents>", .parse = detents }, {0} } },
+      .operands = (const struct operand[]){ { "<detents>", .summary = "Signed encoder movement from -64 to 63.", .parse = detents }, {0} } },
     { .name = "stomp", .connected = press, .summary = "footswitch press and release",
-      .operands = (const struct operand[]){ { "left|middle|right", .parse = stomp }, {0} } },
+      .operands = (const struct operand[]){ { "left|middle|right", .summary = "Footswitch to press.", .parse = stomp }, {0} } },
     { .name = "bypass", .connected = bypass, .summary = "bypass state change",
-      .operands = (const struct operand[]){ { "engage|bypass|toggle", .parse = mode }, {0} } },
+      .operands = (const struct operand[]){ { "engage|bypass|toggle", .summary = "Bypass action.", .parse = mode }, {0} } },
     {0}
 };
 

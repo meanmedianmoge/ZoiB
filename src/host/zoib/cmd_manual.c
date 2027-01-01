@@ -7,14 +7,13 @@ static int run(const struct invocation *cmd)
         diagnose(cmd->path.command->name, ZOIB_EINVAL);
         return 1;
     }
-    printf("## SYNOPSIS\n\n    %s\n    %s\n", root_usage, help_usage);
-    option_help(stdout, &(struct path){ NULL, &cmd_help }, MARKDOWN);
+    manual_start(stdout);
     puts("\nReplace `<name>` with a value. Brackets mark optional arguments,\n"
          "a vertical bar separates alternatives and `...` allows repetition.\n"
          "Omit the brackets and angle brackets when typing a command. Pass\n"
          "option values as `--name value` or `--name=value`. Use `--` before\n"
          "a filename that starts with a dash.");
-    section("Getting started");
+    puts("\n## GETTING STARTED");
     puts("\nUse `zoib` to inspect a pedal, control its panel and edit the active patch.\n"
          "For MIDI requests, boot ZoiB with MONITOR active. Run `zoib midi list`,\n"
          "choose the pedal's port and check the active packages with `zoib status`.\n"
@@ -36,10 +35,8 @@ static int run(const struct invocation *cmd)
          "raw MIDI port. Use `zoib help` or `zoib help patch commands` offline.\n"
 #endif
          "NAM and IR compilation also work without a pedal.");
-    section(global_title);
-    option_help(stdout, &(struct path){ NULL, &cmd_zoib }, MARKDOWN);
-    all_commands(MARKDOWN);
-    section("Exit status");
+    manual_commands(stdout);
+    puts("\n## EXIT STATUS");
     puts("\n* `0` Success. In an interactive patch session, check each response for\n"
          "  `error` or `busy` even if the process exits successfully.\n"
          "* `1` I/O, transport or other failure.\n"

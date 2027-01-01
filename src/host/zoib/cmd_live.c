@@ -59,7 +59,7 @@ static int run(const struct invocation *cmd)
 static const struct command children[] = {
     { .name = "list", .run = list, .summary = "function IDs, options and jacks" },
     { .name = "run", .run = run, .options = options, .summary = "single module at 48 kHz",
-      .operands = (const struct operand[]){ { "<fid>", .parse = fid }, {0} },
+      .operands = (const struct operand[]){ { "<fid>", .summary = "Module function ID from live list.", .parse = fid }, {0} },
       .notes = "Start JACK at 48 kHz. Run zoib live list and use the number before\n"
                "the module name as its function ID (FID). Options and jacks have\n"
                "separate zero-based indices. For -o use the option index and a listed\n"
@@ -67,7 +67,7 @@ static const struct command children[] = {
                "from 0 to 65535. Check any option conditions on that jack.\n\n"
                "While running, type knob 1=32768 to change jack 1, or quit to stop.\n"
                "This example runs Slope Filter in high-pass mode with cutoff at midpoint.",
-      .example = "zoib live run 17 -o 0=1 -k 1=32768" },
+      .example = "zoib live run 192 -o 0=1 -k 1=32768" },
     {0}
 };
 

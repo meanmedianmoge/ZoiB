@@ -19,7 +19,7 @@ static const struct {
       "Set ZOIB_DEV or put --dev DEVICE before each command. Run zoib status.\n"
       "Use matching MONITOR, ZBASE and PATCHMID packages. With MONITOR and\n"
       "ZBASE active, install PATCHMID in RAM until reboot (with permission):\n"
-      "  ./zoib install extras/patchmid.zpk\n"
+      "  ./zoib pkg load extras/patchmid.zpk\n"
       "For startup, remove any standalone patch.zpk, put patchmid.zpk in /zoib and reboot.\n"
       "Install required custom modules before loading patches that use them.\n\n"
       "Live edits work in the patch and page lists and while inspecting a jack.\n"

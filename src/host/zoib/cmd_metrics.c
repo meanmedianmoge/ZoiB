@@ -16,8 +16,8 @@ static zoib_result metrics(struct device *d, const struct invocation *cmd)
 
 const struct command cmd_metrics = {
     .name = "metrics", .connected = metrics, .summary = "package and live module metrics",
-    .notes = "Filter by a case-insensitive substring of PACKAGE.name. Missing services are skipped.\n"
+    .notes = "Missing services are skipped.\n"
              "POWF and SRAM report counters. NAM and CONV use PATCHMID CV outputs.\n"
              "Instance rows include the graph index and page:cell, all zero based.",
-    .operands = (const struct operand[]){ { "<filter>", .optional = 1 }, {0} },
+    .operands = (const struct operand[]){ { "<filter>", .summary = "Case-insensitive substring of PACKAGE.name.", .optional = 1 }, {0} },
 };

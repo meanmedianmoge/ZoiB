@@ -263,3 +263,17 @@ The source tree is split into three distinct parts:
 
 - Third is the host part: a little SDK and cli tool for talking to the packages in the zoia
   over MIDI, and some other infrastructure (for example NAMv2 model pre-cooking)
+
+## Inspecting packages offline
+
+Run `zoib pkg info extras/plan.zpk` from the distribution directory. PLAN
+requires ZCLEAR v1 with one slot. Compare this with the interfaces provided
+by `zoib pkg info sdcard/zoib/zbase.zpk`. The resident build ID must also match.
+
+The ABI 5 extension `zoib_pkg_info_with_interfaces(blob, out, visit, context)`
+visits exports first and then imports. Copy any fields needed after the callback.
+Returning an error stops enumeration and leaves the output unchanged. A null
+visitor gives the same result as `zoib_pkg_info`. Consumers that also support
+older SDKs should check for the symbol before calling it. The loader still
+checks relocation, hooks, provider availability and memory at installation.
+Adapted from [zevv’s package and CLI update](https://github.com/zevv/ZoiB/commit/7d42c0e609).

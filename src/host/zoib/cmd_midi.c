@@ -27,7 +27,7 @@ static int list(const struct invocation *cmd)
 
 static const struct command children[] = {
     { .name = "list", .run = list, .detail = MIDI_NOTES,
-      .operands = (const struct operand[]){ { MIDI_BACKENDS, .optional = 1, .parse = backend }, {0} },
+      .operands = (const struct operand[]){ { MIDI_BACKENDS, .summary = "MIDI backend to enumerate.", .optional = 1, .parse = backend }, {0} },
       .summary = "MIDI sources and destinations (default: " MIDI_DEFAULT ")" },
     {0}
 };

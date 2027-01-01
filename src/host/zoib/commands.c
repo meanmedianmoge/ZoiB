@@ -170,7 +170,7 @@ static int valid_command(const struct command *parent, const struct command *c)
     if (parent && parent != &cmd_zoib && (c->children || c->size || c->per_token || c->check || c->service)) return 0;
     if (child_at(c, 0) ? c->operands != NULL : !executable(c)) return 0;
     for (const struct operand *a = c->operands; a && a->name; ++a) {
-        if (!*a->name || a->repeat < 0 || ((a->repeat || a->optional) && a[1].name)) return 0;
+        if (!a->summary || !*a->name || a->repeat < 0 || ((a->repeat || a->optional) && a[1].name)) return 0;
     }
     if (c->options) {
         struct invocation cmd = { .path = { parent, c } };
@@ -226,6 +226,12 @@ static int parse(struct parser *p, int argc, char **argv)
         }
         const struct command *c = cmd->path.command;
         const struct command *next = cmd->argc ? NULL : child(c, word);
+        /* Resolve the historical spelling before operand parsing, so its
+         * transport, validation and help are identical to pkg load. */
+        if (!cmd->argc && c == &cmd_zoib && !strcmp(word, "install")) {
+            cmd->path.parent = child(c, "pkg");
+            next = child(cmd->path.parent, "load");
+        }
         if (!next) cmd->argv[cmd->argc++] = argv[i];
         else {
             if (c == &cmd_zoib) {
@@ -257,7 +263,7 @@ static int parse(struct parser *p, int argc, char **argv)
         (group->check && !group->check(cmd)) || !operands(cmd)) goto invalid;
     return c->connected ? device_run(cmd) : c->run(cmd);
 invalid:
-    describe(stderr, &cmd->path);
+    describe(stderr, cmd->path);
     return 2;
 }
 

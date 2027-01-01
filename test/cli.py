@@ -4,6 +4,7 @@ No pedal, JACK server or emulator: a regular file records panel MIDI bytes.
 import json
 import os
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
@@ -16,6 +17,44 @@ ZOIB = Path(__file__).resolve().parents[1] / 'out/zoib'
 
 
 class OfflineTests:
+    def test_offline_pkg_info(self):
+        # A local ZPK v4 fixture; CLI tests do not require a pedal build.
+        path = self.device.with_name('local.zpk')
+        build = bytes(range(16))
+        data = bytearray(struct.pack('<4I16s4I8sI2H', 0x024b505a, 4, 0, 32, build,
+                                     0, 2, 1, 0, b'TEST', 3, 1, 1))
+        data += struct.pack('<8s4I', b'service', 0xffffffff, 0xffffffff, 0, 0)
+        data += struct.pack('<8sHH8sHH', b'EXPORTED', 2, 1, b'NEEDED', 5, 3)
+        data += struct.pack('<9I', 1, 0, 24, 2, 24, 8, 1, 24, 0) + bytes(28)
+        struct.pack_into('<I', data, 8, len(data))
+        checksum = zlib.adler32(data[:32] + data[36:])
+        struct.pack_into('<I', data, 32, checksum)
+        path.write_bytes(data)
+        output = self.cli('pkg', 'info', path).stdout.decode().splitlines()
+        self.assertEqual([line.split() for line in output], [
+            ['provides', 'EXPORTED', 'v2', '(1', 'slot)'], ['requires', 'NEEDED', 'v5', '(3', 'slots)'],
+            ['name', 'TEST'], ['kind', 'service'], ['file', str(len(data)), 'bytes'],
+            ['RAM', '32', 'bytes'], ['CRC32', f'{zlib.crc32(data):08x}'],
+            ['Adler32', f'{checksum:08x}'], ['resident', build.hex()], ['fixups', '1'], ['hooks', '0']])
+        data[-1] ^= 1
+        path.write_bytes(data)
+        bad = self.cli('pkg', 'info', path, status=5)
+        self.assertFalse(bad.stdout)
+        self.assertIn(path.name.encode(), bad.stderr)
+        self.assertNotIn(bytes(self.device), bad.stderr)
+
+    def test_package_help_and_alias(self):
+        index = self.cli('help', '-a').stdout
+        self.assertIn(b'pkg info <file>', index)
+        self.assertIn(b'pkg load <file>...', index)
+        self.assertNotIn(b'usage:', index)
+        self.assertNotIn(b'--channel', index)
+        self.assertEqual(self.cli('install', '-h').stdout, self.cli('help', 'pkg', 'load').stdout)
+        self.assertEqual(self.cli('install', status=2).stderr, self.cli('pkg', 'load', status=2).stderr)
+        for args in [('pkg', 'info'), ('pkg', 'info', 'a', 'b'), ('pkg', 'invalid')]:
+            self.cli(*args, status=2)
+        self.assertFalse(self.device.exists())
+
     def test_sd_remove_command(self):
         self.assertIn(b'zoib sd rm [options] <name>', self.cli('help', 'sd', 'rm').stdout)
         for args in ((), ('a', 'b'), ('../a',), ('*.ZIR',), ('dir/a.zir',)):
@@ -123,12 +162,11 @@ class Commands(OfflineTests, CommandTestCase):
         self.assertEqual(self.help('--help-all'), all_commands)
         self.assertEqual(self.help('help', '-a'), all_commands)
         paths = {()}
-        for line in all_commands.decode().splitlines():
-            if line.startswith('usage: zoib '):
-                words = line.split()[2:]
-                paths.add((words[0],))
-                if len(words) > 1 and words[1].isalpha():
-                    paths.add(tuple(words[:2]))
+        for line in self.help('manual').splitlines():
+            if line.startswith(b'* `zoib '):
+                path = tuple(line.decode().split('`')[1].partition(' [options]')[0].split()[1:])
+                paths.update((path, path[:1]))
+                self.assertIn(b'  ' + b' '.join(word.encode() for word in path) + b' ', all_commands)
         self.assertIn(('panel', 'display'), paths)
         for path in sorted(paths):
             with self.subTest(path=path):
@@ -156,8 +194,8 @@ class Commands(OfflineTests, CommandTestCase):
         # both --all and the manual. Compare against an independent inventory.
         source = ZOIB.parents[1] / 'src/host/zoib'
         families = {p.stem[4:] for p in source.glob('cmd_*.c')}
-        public = {line.split()[2] for line in self.help('help', '--all').decode().splitlines()
-                  if line.startswith('usage: zoib ')}
+        public = {line.split()[2] for line in self.help('manual').decode().splitlines()
+                  if line.startswith('* `zoib ')}
         self.assertEqual(families, public | {'help', 'manual'})
 
     def test_help_scope(self):
@@ -172,23 +210,23 @@ class Commands(OfflineTests, CommandTestCase):
 
     def test_option_layout(self):
         listing = self.help('help', '--all')
-        for line in listing.splitlines():
-            if line.startswith(b'usage:'):
-                self.assertIn(b' [options]', line)
-                self.assertNotIn(b'--', line)
+        self.assertNotIn(b'Global options:', listing)
+        self.assertIn(b'Developer commands:', listing)
         display = self.help('panel', 'display', '-h')
         self.assertEqual(display.splitlines()[0], b'usage: zoib panel display [options]')
-        self.assertIn(b"Options for the command 'panel display':", display)
+        self.assertIn(b'Options:', display)
         self.assertLess(display.index(b'--format'), display.index(b'Global options:'))
         self.assertEqual(display.count(b'--format'), 1)
         live = self.help('help', 'live', 'run')
         self.assertEqual(live.splitlines()[0], b'usage: zoib live run [options] <fid>')
-        for output in (display, live, listing, self.help('help')):
+        for output in (display, live, self.help('help')):
             self.assertEqual(output.count(b'Global options:'), 1)
-            self.assertEqual(output.count(b'--channel='), 1)
+            self.assertEqual(output.count(b'--channel '), 1)
             self.assertIn(b'--help', output)
-        for flag in (b'--format=', b'--backend=', b'--name=', b'--option=', b'--knob=', b'--all '):
-            self.assertEqual(listing.count(flag), 1)
+        self.assertIn(b'Arguments:', live)
+        self.assertIn(b'<fid>', live)
+        for flag in (b'--backend ', b'--name ', b'--option ', b'--knob '):
+            self.assertEqual(live.count(flag), 1)
         self.assertNotIn(b'--format', live)
         self.assertNotIn(b'--backend', display)
 
@@ -215,8 +253,9 @@ class Commands(OfflineTests, CommandTestCase):
         listing = self.help('help', '--all')
         self.assertNotIn(b'zoib manual', listing + manual)
         for line in listing.splitlines():
-            if line.startswith(b'usage: '):
-                self.assertEqual(manual.count(b'`' + line[7:] + b'`'), 1, line)
+            if line.startswith(b'  ') and not line.startswith(b'   '):
+                syntax = line.strip().partition(b'  ')[0]
+                self.assertEqual(manual.replace(b' [options]', b'').count(b'* `zoib ' + syntax + b'`'), 1, line)
         shell = self.help('patch', '--help')
         for verb in (b'get [options] <file>', b'put [options] <file>'):
             self.assertIn(verb.split()[0], shell)
@@ -243,7 +282,7 @@ class Commands(OfflineTests, CommandTestCase):
         for command, text in (
                 (('reset',), b'unsaved edits'),
                 (('panel', 'display'), b'zoib panel display -f y4m | ffplay'),
-                (('live', 'run'), b'zoib live run 17 -o 0=1 -k 1=32768'),
+                (('live', 'run'), b'zoib live run 192 -o 0=1 -k 1=32768'),
                 (('patch',), b'grid for get and put')):
             with self.subTest(command=command):
                 self.assertIn(text, self.help(*command, '-h'))
@@ -300,7 +339,7 @@ class Commands(OfflineTests, CommandTestCase):
                 self.assertIn(b'usage: zoib', p.stderr)
                 self.assertNotIn(bytes(self.device), p.stderr)
         for line in ('sd put dir/file.zna', 'sd put dir/too_long_name file.zna',
-                     'sd stat name', 'patch', 'patch put file', 'install a b'):
+                     'sd stat name', 'patch', 'patch put file', 'install a b', 'pkg load a b'):
             with self.subTest(line=line):
                 p = self.cli(*line.split(), status=1)
                 self.assertIn(bytes(self.device), p.stderr)
