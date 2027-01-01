@@ -193,6 +193,7 @@ static const struct fw_wire_graph *wire_fixture(void)
 
 static void setup_replacement(void *ctx)
 {
+    static zlist_t ports[4];
     setup(ctx);
     modulator = (zinst_t){.desc = &lfo, .key = 24, .color = 3, .jacks = ports};
     output_jack = (zjack_t){.inst = &modulator, .dir = ZJACK_OUT, .type = ZJACK_CV};

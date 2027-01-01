@@ -18,7 +18,7 @@ static const struct fw_wire_graph *fw_wire_graph;
 static const struct fw_wire_graph *wire_fixture(void);
 static zinst_t modulator;
 static zjack_t output_jack;
-static zlist_t mod_node, ports[4];
+static zlist_t mod_node;
 static unsigned live_slot, clears, published, discarded;
 static unsigned lfo_state[2];
 static uint8_t osc_state;
