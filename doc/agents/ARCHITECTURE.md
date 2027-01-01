@@ -1,6 +1,6 @@
 # ZoiB architecture
 
-Use this map alongside the current source. It starts from the [2.6.1 baseline](https://github.com/meanmedianmoge/ZoiB/commit/053820faae10ebf4b26fad1093a5cefb28bafc1c). See [build prerequisites](../../doc/BUILDING.md) and the [PatchMid service notes](../../doc/packages/patchmid.md) for additional detail.
+Use this map alongside the current source. It starts from the [2.6.1 baseline](https://github.com/meanmedianmoge/ZoiB/commit/053820faae10ebf4b26fad1093a5cefb28bafc1c). See [build prerequisites](../BUILDING.md) and the [PatchMid service notes](../packages/patchmid.md) for additional detail.
 
 ## Where behavior lives
 
