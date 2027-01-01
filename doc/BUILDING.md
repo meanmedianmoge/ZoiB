@@ -116,6 +116,20 @@ fixture in `test/zpk_layout.py` and check the Librarian catalogue with
 `make -C src test/librarian`. Third-party packages may still use unassigned
 IDs outside the reserved range.
 
+### Multihead delay
+
+The optional [Buffer](packages/buffer.md) and [Head](packages/head.md)
+packages use FIDs 17 and 18. Both require a ZBase that exports
+`ZHISTORY_v2`. The loader rejects the modules if the service is missing.
+Install the matching ZBase before loading the pair. An older development
+build assigned 17 to Slope Filter. Check old test patches before loading.
+
+A Buffer owns its SDRAM ring and publishes one block at a time. Head reads
+only the preceding block's view and keeps no pointer to the writer between
+callbacks. Resizing and release happen in the foreground. Run
+`make -C src test/history` to check callback ordering, live resizing,
+Transport sync, fractional delays and gain normalization.
+
 ## Automated tests
 
 Run the host tests on Linux with GCC, GNU Make, Python 3 and the zlib development headers.

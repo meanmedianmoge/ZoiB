@@ -9,7 +9,7 @@
 enum { REPITCH_IN, REPITCH_SHIFT, REPITCH_OUT };
 enum { TRANSPORT_TEMPO, TRANSPORT_RUN, TRANSPORT_RESET,
        TRANSPORT_RUNNING, TRANSPORT_START, TRANSPORT_STOP, TRANSPORT_RESET_OUT };
-enum { SYNC_LFO_OUT };
+enum { SYNC_LFO_OUT, SYNC_LFO_PHASE, SYNC_LFO_SWING };
 enum { SLOPE_IN, SLOPE_CUTOFF, SLOPE_LEGACY_OUT, SLOPE_RESONANCE, SLOPE_OUT };
 
 static zinst_t *pitch, *transport, *lfo, *gate, *filter;
@@ -220,6 +220,120 @@ SUITE(repitch)
     RUN_TEST(repitch_octave_up_doubles_the_frequency);
 }
 
+/* A fresh timeline: Sync LFO with the given options and one knob. */
+static enum greatest_test_res lfo_run(const int *opts, size_t n, int jack, uint16_t knob,
+                                      unsigned blocks, int32_t *cv)
+{
+    zhost_destroy(transport);
+    zhost_destroy(lfo);
+    transport = lfo = NULL;
+    ASSERT_RC(ZOIB_OK, zhost_create(TRANSPORT, NULL, 0, &transport));
+    ASSERT_RC(ZOIB_OK, zhost_create(SYNC_LFO, opts, n, &lfo));
+    if (jack != SYNC_LFO_OUT) ASSERT_RC(ZOIB_OK, zhost_write_knob(lfo, jack, knob));
+    CHECK_CALL(run(blocks, cv));
+    PASS();
+}
+
+/* The phase knob at its center is no shift: the trigger fires as without
+ * the option. At 0xa000 the offset is 2 (0.625 - 0.5) = a quarter cycle,
+ * 0x20000000 on the saw. The trigger moves with the wrap of the shifted saw. */
+TEST phase_offset_shifts_the_saw_and_the_trigger(void)
+{
+    static int32_t saw[1000], shifted[1000], centered[1000], trigger[1000];
+    const int plain[] = {0, 0, 0, 0, 0, 0, 0};
+    const int offset[] = {0, 0, 0, 0, 0, 1, 0};
+    const int pulse[] = {0, 0, 0, 3, 0, 1, 0};
+    CHECK_CALL(lfo_run(plain, 7, SYNC_LFO_OUT, 0, 1000, saw));
+    CHECK_CALL(lfo_run(offset, 7, SYNC_LFO_PHASE, 0xa000, 1000, shifted));
+    CHECK_CALL(lfo_run(pulse, 7, SYNC_LFO_OUT, 0, 1000, centered));
+    CHECK_CALL(lfo_run(pulse, 7, SYNC_LFO_PHASE, 0xa000, 1000, trigger));
+    unsigned centered_fires = 0, fires = 0;
+    for (unsigned b = 1; b < 1000; ++b) {
+        ASSERT_EQ_FMT(saw[b] < saw[b - 1] ? INT32_MAX : 0, centered[b], "%" PRId32);
+        ASSERT_EQ_FMT((int32_t)(((uint32_t)saw[b] + 0x20000000u) & INT32_MAX), shifted[b], "%" PRId32);
+        ASSERT_EQ_FMT(shifted[b] < shifted[b - 1] ? INT32_MAX : 0, trigger[b], "%" PRId32);
+        centered_fires += centered[b] != 0;
+        fires += trigger[b] != 0;
+    }
+    ASSERT_EQ(0, trigger[0]);
+    ASSERT_EQ(1u, centered_fires);
+    ASSERT_EQ(1u, fires);
+    PASS();
+}
+
+/* Swing at the center is the identity. At 0xc000 the knee
+ * is (0x3fff, 0xc000). */
+TEST swing_follows_the_stock_curve(void)
+{
+    static int32_t saw[600], center[600], high[600];
+    const int plain[] = {0, 0, 0, 0, 0, 0, 0};
+    const int swing[] = {0, 0, 0, 0, 0, 0, 1};
+    CHECK_CALL(lfo_run(plain, 7, SYNC_LFO_OUT, 0, 600, saw));
+    CHECK_CALL(lfo_run(swing, 7, SYNC_LFO_OUT, 0, 600, center));
+    CHECK_CALL(lfo_run(swing, 7, SYNC_LFO_SWING, 0xc000, 600, high));
+    for (unsigned b = 0; b < 600; ++b) {
+        uint32_t x = (uint32_t)saw[b] >> 15;
+        uint32_t w = x < 0x3fff ? x * 0xc000 / 0x3fff : 0xc000 + (x - 0x3fff) * 0x3fff / 0xc000;
+        ASSERT_EQ(saw[b], center[b]);
+        ASSERT_EQ_FMT((int32_t)(w << 15), high[b], "%" PRId32);
+    }
+    PASS();
+}
+
+/* An offset change that wraps the shifted phase does not fire. The knob
+ * goes from 0 (no shift) to 0xf000 (7/8 cycle) at about 0.15 cycle. */
+TEST phase_offset_change_does_not_fire(void)
+{
+    int32_t cv[100];
+    const int pulse[] = {0, 0, 0, 3, 0, 1, 0};
+    CHECK_CALL(lfo_run(pulse, 7, SYNC_LFO_PHASE, 0, 100, cv));
+    ASSERT_RC(ZOIB_OK, zhost_write_knob(lfo, SYNC_LFO_PHASE, 0xf000));
+    CHECK_CALL(run(100, cv));
+    for (unsigned b = 0; b < 100; ++b) ASSERT_EQ_FMT(0, cv[b], "%" PRId32);
+    PASS();
+}
+
+TEST centered_inputs_preserve_all_waveforms(void)
+{
+    static int32_t plain[800], both[800];
+    for (int wave = 0; wave < 5; ++wave) {
+        const int opts[] = {0, 0, 0, wave, 0, 1, 1};
+        CHECK_CALL(lfo_run(opts, 5, SYNC_LFO_OUT, 0, 800, plain));
+        CHECK_CALL(lfo_run(opts, 7, SYNC_LFO_OUT, 0, 800, both));
+        ASSERT_MEM_EQ(plain, both, sizeof plain);
+        /* First valid position after the publication delay. */
+        if (wave == 1) ASSERT_EQ(0, plain[1]);
+        if (wave == 4) ASSERT_IN_RANGE(0x40000000, plain[1], 1 << 16);
+    }
+    PASS();
+}
+
+TEST phase_cv_shifts_trigger_independently_of_swing(void)
+{
+    const int pulse[] = {0, 0, 0, 3, 0, 1, 1};
+    int32_t expected[800], actual[800];
+    CHECK_CALL(lfo_run(pulse, 7, SYNC_LFO_PHASE, 0xa000, 800, expected));
+    CHECK_CALL(lfo_run(pulse, 7, SYNC_LFO_SWING, 0xc000, 0, actual));
+    ASSERT_RC(ZOIB_OK, zhost_write_cv(lfo, SYNC_LFO_PHASE, 0x10000000));
+    CHECK_CALL(run(800, actual));
+    ASSERT_MEM_EQ(expected, actual, sizeof expected);
+    PASS();
+}
+
+TEST swing_cv_with_phase_disabled(void)
+{
+    const int opts[] = {0, 0, 0, 0, 0, 0, 1};
+    int32_t cv[4];
+    CHECK_CALL(lfo_run(opts, 7, SYNC_LFO_OUT, 0, 4, cv));
+    ASSERT_RC(ZOIB_OK, zhost_write_cv(lfo, SYNC_LFO_SWING, INT32_MAX));
+    CHECK_CALL(run(4, cv));
+    ASSERT_EQ(0x7fff8000, cv[3]);
+    ASSERT_RC(ZOIB_OK, zhost_write_cv(lfo, SYNC_LFO_SWING, INT32_MIN));
+    CHECK_CALL(run(4, cv));
+    ASSERT_EQ(0, cv[3]);
+    PASS();
+}
+
 SUITE(sync_lfo)
 {
     SET_SETUP(setup, NULL);
@@ -228,6 +342,12 @@ SUITE(sync_lfo)
     RUN_TEST(saw_wraps_once_per_quarter_at_the_tempo);
     RUN_TEST(stopped_transport_holds_the_wave);
     RUN_TEST(reset_returns_the_wave_to_zero);
+    RUN_TEST(phase_offset_shifts_the_saw_and_the_trigger);
+    RUN_TEST(swing_follows_the_stock_curve);
+    RUN_TEST(phase_offset_change_does_not_fire);
+    RUN_TEST(centered_inputs_preserve_all_waveforms);
+    RUN_TEST(phase_cv_shifts_trigger_independently_of_swing);
+    RUN_TEST(swing_cv_with_phase_disabled);
 }
 
 SUITE(slope_filter)

@@ -3,6 +3,7 @@
 #include "zbase_private.h"
 #include "zpackage.h"
 #include "backend.h"
+#include "zhistory.h"
 
 ZOIB_QUALITY(ZOIB_GOOD);
 
@@ -30,6 +31,7 @@ struct {
     struct zoib_ZLOOKUP_v3 lookup;
     struct zoib_ZCLOCK_v2 clock;
     struct zoib_SDFS_v1 sdfs;
+    struct zoib_ZHISTORY_v2 history;
 } zoib_exports ZOIB_EXPORTS = {
     .zmod = {
         .register_module = zmod_register,
@@ -45,6 +47,10 @@ struct {
     .sdfs = {
         .ready = zsd_ready, .list = zsd_list, .open = zsd_open, .read = zsd_read,
         .write = zsd_write, .close = zsd_close, .poll = zsd_poll,
+    },
+    .history = {
+        .attach = zhistory_attach, .detach = zhistory_detach,
+        .publish = zhistory_publish, .read = zhistory_read,
     },
     .clock = { .read = zmod_clock_read, .master = zmod_clock_master },
     .lookup = {

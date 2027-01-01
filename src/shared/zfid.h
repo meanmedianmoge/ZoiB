@@ -16,6 +16,8 @@ enum zoib_fid {
     ZOIB_FID_NAM = 14,
     ZOIB_FID_IQ = 15,
     ZOIB_FID_SYNCGATE = 16,
+    ZOIB_FID_BUFFER = 17,
+    ZOIB_FID_HEAD = 18,
 
     ZOIB_FID_SLOPE = 192,
     ZOIB_FID_PITCHCV = 193,

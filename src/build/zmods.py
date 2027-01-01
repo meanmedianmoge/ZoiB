@@ -202,6 +202,7 @@ def check_inputs(obj: Path, root: Path):
 # Stock names that a module's DSP references beyond MODULE_IO (zmod_io.h).
 # Keep each list to the real use.
 STOCK_EXCEPTIONS = {
+    'buffer': {'fw_free'},
     'conv': {'fw_free', 'memset'},
     'nam': {'fw_free', 'memset'},
 }

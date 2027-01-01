@@ -43,9 +43,10 @@ zoib_result live_init(struct live_bridge *b, int fid, const int *opts, size_t co
     atomic_init(&b->fault, ZOIB_OK);
     atomic_init(&b->bad_rate, 0);
 
-    /* The bridge runs one module, not a Transport graph. In particular a
-     * JACK float connection is not the native opaque handle wire contract. */
-    if (fid == ZOIB_FID_TRANSPORT || fid == ZOIB_FID_SYNC_LFO || fid == ZOIB_FID_SYNCGATE) {
+    /* The single-module bridge cannot provide a shared Transport or
+     * audio history graph. */
+    if (fid == ZOIB_FID_TRANSPORT || fid == ZOIB_FID_SYNC_LFO || fid == ZOIB_FID_SYNCGATE ||
+        fid == ZOIB_FID_BUFFER || fid == ZOIB_FID_HEAD) {
         return ZOIB_ENOTSUP;
     }
     if (zhost_block_size() != ZOIA_BLOCK) {

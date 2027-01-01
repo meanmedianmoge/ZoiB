@@ -5,6 +5,38 @@
 #include <stdlib.h>
 
 #include "zoia.h"
+#include "zbuffer.h"
+
+/* Native graphs have no foreground loop. Run each pending Buffer callback
+ * once before the next block, deferring rearmed callbacks to the next poll. */
+static struct zsched_work *buffers;
+
+void zbuffer_schedule(struct zsched_work *work)
+{
+    work->next = buffers;
+    buffers = work;
+}
+
+void zbuffer_cancel(struct zsched_work *work)
+{
+    for (struct zsched_work **p = &buffers; *p; p = &(*p)->next) {
+        if (*p == work) {
+            *p = work->next;
+            return;
+        }
+    }
+}
+
+void zbuffer_poll(void)
+{
+    struct zsched_work *queue = buffers;
+    buffers = NULL;
+    while (queue) {
+        struct zsched_work *work = queue;
+        queue = queue->next;
+        work->run(work);
+    }
+}
 
 const char *const fw_str_audio_in = "audio in";
 const char *const fw_str_audio_out = "audio out";

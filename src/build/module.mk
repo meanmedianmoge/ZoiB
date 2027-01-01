@@ -43,11 +43,16 @@ asset_obj := $(ASSET)
 $(aux): private module_flags += -I$(service)/sdmidi
 endif
 
+# Buffer's foreground work uses the pedal scheduler. The native host
+# provides the same callbacks at its explicit block boundary.
+foreground := $(if $(filter buffer,$(name)),$(BUFFER_ADAPTER))
+$(elf) $(elf:.elf=.ok): $(foreground)
+
 # The time archive must be last. Only referenced wrappers introduce imports.
 $(elf): $(MODULE_ADAPTER) $(core) $(aux) $(asm) $(asset_obj) $(if $(asset_obj),$(FS)) $(MODULE_TIME) | $(elf:.elf=.ok)
 $(elf:.elf=.ok): $(core) $(asm) $(aux) $(asset_obj)
 $(elf:.elf=.ok): private dsp := $(core) $(asm)
-$(elf:.elf=.ok): private support := $(aux) $(asset_obj)
+$(elf:.elf=.ok): private support := $(aux) $(asset_obj) $(foreground)
 
 ifeq ($(pedal_only),yes)
 PEDAL_ONLY += $(name)

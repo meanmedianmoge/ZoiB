@@ -25,7 +25,8 @@ BOOTSTRAP := $(call objects,$(PACKAGE),$(addprefix $(system)/zbase/,$(bootstrap)
 
 # Common module bindings. Asset users link a client of the ZBASE SD backend.
 MODULE_ADAPTER := $(PACKAGE)/$(module)/sd_module.o
-TIME_ADAPTER := $(PACKAGE)/$(module)/sd_time.o $(PACKAGE)/$(module)/sd_clock.o
+TIME_ADAPTER := $(PACKAGE)/$(module)/sd_time.o $(PACKAGE)/$(module)/sd_clock.o $(PACKAGE)/$(module)/sd_history.o
+BUFFER_ADAPTER := $(PACKAGE)/$(module)/sd_buffer.o
 MODULE_TIME := $(PACKAGE)/$(module)/libztime.a
 ASSET := $(PACKAGE)/$(module)/sd_asset.o $(PACKAGE)/$(module)/asset_picker.o
 FS := $(PACKAGE)/$(service)/sdmidi/client.o
@@ -34,7 +35,7 @@ include firmware/packages/module/Makefile
 
 PACKAGE_CODE := $(MONITOR) $(PANEL) $(SDMIDI) $(PATCHMID) $(SRAM) $(POWF) $(UNITY) $(BASE_OBJS) \
                 $(MODULE_OBJS) $(ADAPTER_OBJS) $(ASSET) $(FS_BACKEND)
-PACKAGE_OBJS := $(PACKAGE_CODE) $(BOOTSTRAP) $(MODULE_ADAPTER) $(TIME_ADAPTER)
+PACKAGE_OBJS := $(PACKAGE_CODE) $(BOOTSTRAP) $(MODULE_ADAPTER) $(TIME_ADAPTER) $(BUFFER_ADAPTER)
 $(ASSET): private BFIN_CFLAGS += -Ifirmware/packages/service/sdmidi
 $(BOOTSTRAP) $(addprefix $(PACKAGE)/$(system)/zbase/,load_sd.o resume.o): private BFIN_CFLAGS += -I$(service)/sdmidi
 $(BOOTSTRAP) $(MODULE_ADAPTER): private BFIN_CFLAGS += -Ifirmware/boot

@@ -87,7 +87,7 @@ static void gate_process(zinst_t *inst)
     const struct ztime_position *p = &sample.position;
     struct ztime_block previous_block = s->track.previous;
     struct ztime_grid_sample grid = ztime_grid_read(&s->track, id, rv, quantize == IMMEDIATE ? ZTIME_4TH : quantize,
-                                1, 1, &sample);
+                                1, 1, 0, &sample);
     int high = zgate_high(inst, REQUEST);
     int cv_rise = !s->request.high && zmod_cv_in(inst, REQUEST) >= 0x40000000;
     int edge = zgate_trigger_read(&s->request, high);

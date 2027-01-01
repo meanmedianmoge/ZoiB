@@ -21,6 +21,14 @@ cravings.
 Set the output wave shape to 'trigger' for a single-block trigger pulse to
 drive and sync other modules like your loopers, samplers, sequencers, etc.
 
+Enable **phase input** to shift the waveform and trigger timing. The center
+is neutral. At 62.5% the LFO is a quarter cycle ahead. Moving the control
+alone does not fire a trigger.
+
+Enable **swing control** to bend the waveform within each cycle. Above center
+the wave advances faster at first, then slows down. Below center it does the
+reverse. Swing leaves trigger timing unchanged. Both inputs default to off.
+
 ## Options
 
 - **note:** 1/4 (default), bar, 1/1, 1/2, 1/8, 1/16, 1/32 — Bar follows meter; all note lengths follow quarter time.
@@ -28,9 +36,13 @@ drive and sync other modules like your loopers, samplers, sequencers, etc.
 - **div:** 1 (default), 2, 3, 4, 5, 6, 7, 8 — Span in the selected note or bar units.
 - **wave:** saw (default), triangle, square, trigger, sine — Unipolar saw, triangle, square (50% duty), one-block trigger, or sine.
 - **transport:** A (default), B, C, D, E, F, G, H, I, J, K, L, M, N, O, P — Named Transport A to P. Use the same ID on master and readers; one master per ID.
+- **phase input:** off (default), on — Enable phase offset CV.
+- **swing control:** off (default), on — Enable swing CV.
 
 ## Jacks
 
 - **out** (CV output) — Unipolar CV. Continuous waves hold phase while stopped; trigger stays low. Zero without valid time.
+- **phase** (CV input; present when **phase input** is on) — Shift by -1 to +1 cycle. Center leaves timing unchanged.
+- **swing** (CV input; present when **swing control** is on) — Bend the waveform within each cycle. Center is neutral.
 
 [Back to packages](README.md#the-good)

@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "zhost.h"
+#include "zbuffer.h"
 #include "zoia.h"
 #include "zbase_private.h"
 
@@ -431,6 +432,7 @@ zoib_result zhost_time_begin_block(void)
         return status;
     }
 
+    zbuffer_poll();
     return zbase_time_begin_block();
 }
 

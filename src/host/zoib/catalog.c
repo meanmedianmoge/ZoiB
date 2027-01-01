@@ -1,5 +1,6 @@
 /* Host-only interpretation of the pedal's types and base knobs. */
 #include "catalog.h"
+#include "zfid.h"
 #include <errno.h>
 #include <math.h>
 #include <stdio.h>
@@ -20,9 +21,11 @@ static const struct {
 };
 
 enum {
-    REPITCH_TYPE = ZOIB_CUSTOM_TYPE | 2u,
-    TRANSPORT_TYPE = ZOIB_CUSTOM_TYPE | 3u,
-    SYNC_LFO_TYPE = ZOIB_CUSTOM_TYPE | 4u,
+    REPITCH_TYPE = ZOIB_CUSTOM_TYPE | ZOIB_FID_REPITCH,
+    TRANSPORT_TYPE = ZOIB_CUSTOM_TYPE | ZOIB_FID_TRANSPORT,
+    SYNC_LFO_TYPE = ZOIB_CUSTOM_TYPE | ZOIB_FID_SYNC_LFO,
+    BUFFER_TYPE = ZOIB_CUSTOM_TYPE | ZOIB_FID_BUFFER,
+    HEAD_TYPE = ZOIB_CUSTOM_TYPE | ZOIB_FID_HEAD,
 };
 
 const struct module_spec *known_spec(unsigned code)
@@ -88,7 +91,8 @@ unsigned class_color(const struct zoib_type *t)
     case 0: case 24: case 27: case 42: case 68: case 72: return GREEN; /* filters */
     case 7: case 8: case 23: case 33: case 34: case 40: case 53: case 57:
     case 64: case 65: case 76: return ORANGE; /* level and routing */
-    case 13: case 26: case 30: case 43: case 75: case 83: case 106: return BLUE;
+    case 13: case 26: case 30: case 43: case 75: case 83: case 106:
+    case BUFFER_TYPE: case HEAD_TYPE: return BLUE;
     case 25: case 67: case 74: case 78: case 79: case 80: return PURPLE;
     case 5: case 6: case 29: case 41: case 69: case 70: case 71: case 73:
     case 107: case SYNC_LFO_TYPE: return AQUA; /* modulation */

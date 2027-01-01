@@ -1,3 +1,10 @@
+# 2026-12-31: v2.6.1
+
+- Add optional phase and swing CV inputs to Sync LFO. Keep existing waveform timing and output jack 0. Changing phase alone cannot fire a trigger.
+- Add experimental Buffer (FID 17) and Head (FID 18) for shared mono delays with one to eight taps per Head. Resize the recording in the foreground during live edits.
+- Add the ZBase audio history service required by both delay modules. Keep the ZPK v4 loader, resident firmware and SD workflow unchanged.
+- Share the function ID registry with the SDK and validate package ownership during builds.
+
 # 2026-12-31: v2.6.0
 
 - Upgrade the SD loader, SDK and packages to ZPK v4. Replace boot.zbx and all installed ZPKs together. The resident 5.41 image is unchanged.

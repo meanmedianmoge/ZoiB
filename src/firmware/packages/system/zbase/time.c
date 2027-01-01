@@ -151,6 +151,15 @@ zoib_result zmod_time_enter(struct ztime_cursor *cursor, enum ztime_dispatch *di
 }
 
 
+/* Only expose a preceding block when the DMA timeline is continuous. */
+struct ztime_block zbase_time_block(int previous)
+{
+    const struct ztime_registry *r = time_reg();
+    if (!r || (previous && !r->continuous))
+        return (struct ztime_block){0};
+    return previous ? ztime_prev(r->block) : r->block;
+}
+
 /* Publisher ownership */
 
 static inline void set_link(struct ztime_publisher **link, struct ztime_publisher *publisher)

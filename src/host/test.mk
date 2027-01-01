@@ -65,6 +65,7 @@ $(eval $(call host-test,sd-client,../test/sd-client.c host/libzoib/sd.c,$(TEST_S
 $(eval $(call host-test,graph,../test/graph.c host/libzoib/patch/graph.c,-std=c11 -Ihost/libzoib -Ihost/libzoib/include -Ihost/libzoib/patch,))
 $(eval $(call host-test,ir,../test/ir.c host/libzoib/ir.c,-std=c11 -Ihost/libzoib -Ihost/libzoib/include,-lm))
 $(eval $(call host-test,reset,../test/reset.c host/libzoib/session.c host/libzoib/monitor.c shared/wire/zlink.c,$(TEST_NATIVE) -Ihost/libzoib/include -Ihost/libzoib -ffunction-sections,$(TEST_GC) -lz))
+$(eval $(call host-test,history,../test/history.c,$(TEST_NATIVE),$(TEST_ZHOST) -lm))
 $(eval $(call host-test,modules,../test/modules.c,$(TEST_NATIVE),$(TEST_ZHOST) -lm))
 $(eval $(call host-test,iq,../test/iq.c,$(TEST_NATIVE),$(TEST_ZHOST) -lm))
 $(eval $(call host-test,pitchcv,../test/pitchcv.c firmware/native/firmware.c $(PROXY_SRC),$(TEST_NATIVE) -Ifirmware/lib,-lm))

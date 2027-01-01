@@ -41,6 +41,7 @@ const zdesc_t *zoib_null_get(void);
 #define ZTIME_VERSION 0x35524d54u /* TMR5, private registry layout */
 struct ztime_registry;
 unsigned zbase_time_size(void);
+struct ztime_block zbase_time_block(int previous);
 zoib_result zbase_time_bind(struct ztime_registry *r);
 zoib_result zbase_time_init(void);
 void zbase_clock_block(void);

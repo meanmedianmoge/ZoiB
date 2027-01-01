@@ -4,10 +4,17 @@ ZoiB is an unofficial firmware extension for the ZOIA, allowing full control ove
 
 Using this alt firmware in combination with the ZOIA Librarian (https://github.com/meanmedianmoge/zoia_lib) is recommended, as the app allows for quick installation and management of the extra modules & settings as well as communication of MIDI to perform Live Editing of patches on the hardware while connected.
 
-## Updating to ZoiB 2.6.0
+## Updating to ZoiB 2.6.1
 
-ZoiB 2.6.0 uses ZPK v4. The resident 5.41 firmware image is unchanged
-from 2.5.1. If you already have that build, only the SD files need updating.
+ZoiB 2.6.1 uses ZPK v4. The resident 5.41 image is unchanged from 2.5.1.
+
+**From 2.6.0**, save edits, power off and back up the card. Update
+`zbase.zpk` and `sync_lfo.zpk` from `sdcard/zoib/` and replace
+`syncgate.zpk` from `extras/` if installed. Copy both `buffer.zpk` and
+`head.zpk` from `extras/` to `/ZOIB/` to try the multihead delay.
+Reboot with the card inserted. The loader is unchanged.
+
+**From 2.5.1**, update the loader and packages together.
 
 1. Save your edits. Switch to a patch without custom modules before shutdown
    so recent patch recall can start safely. Power off and back up the card.
@@ -31,7 +38,9 @@ and the CLI. IR Room uses compiled `.ZIR` files. To prepare a WAV, run
 Modules
 - Repitch, an updated pitch shifter with micro-shift and up to +/- 5 octaves
 - Slope Filter, an updated LPF/HPF with 12, 24, and 48 dB/oct slopes (stock uses 6)
-- Sync LFO and [Transport](doc/packages/transport.md) with optional running, start, stop and reset CV outputs
+- [Sync LFO](doc/packages/sync_lfo.md) with optional phase and swing inputs
+- [Transport](doc/packages/transport.md) with optional running, start, stop and reset CV outputs
+- [Buffer](doc/packages/buffer.md) and [Head](doc/packages/head.md) for experimental multihead delays with optional Transport sync
 - [Poly Pitch](doc/packages/pitchcv.md), an experimental one-to-six-voice pitch detector with optional gates
 - [Sync Gate](doc/packages/syncgate.md), experimental quantized gates and start/end triggers
 - NAM A2 Lite, an amp and (drive) pedal modeler

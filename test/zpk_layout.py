@@ -18,7 +18,8 @@ class ModuleIds(unittest.TestCase):
     def test_saved_patch_assignments(self):
         # Independent compatibility fixture. Never derive this from the header.
         expected = {2: 'repitch', 3: 'transprt', 4: 'sync_lfo', 9: 'conv', 14: 'nam',
-                    15: 'iq', 16: 'syncgate', 192: 'slope', 193: 'pitchcv'}
+                    15: 'iq', 16: 'syncgate', 17: 'buffer', 18: 'head',
+                    192: 'slope', 193: 'pitchcv'}
         self.assertEqual(fids.OWNERS, {fid: name + '.zpk' for fid, name in expected.items()})
         self.assertEqual(fids.RESERVED, range(192, 224))
         self.assertEqual(fids.RETIRED, {0, 1, 6, 7, 8, 13})

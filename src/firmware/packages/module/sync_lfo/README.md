@@ -14,3 +14,11 @@ cravings.
 
 Set the output wave shape to 'trigger' for a single-block trigger pulse to
 drive and sync other modules like your loopers, samplers, sequencers, etc.
+
+Enable **phase input** to shift the waveform and trigger timing. The center
+is neutral. At 62.5% the LFO is a quarter cycle ahead. Moving the control
+alone does not fire a trigger.
+
+Enable **swing control** to bend the waveform within each cycle. Above center
+the wave advances faster at first, then slows down. Below center it does the
+reverse. Swing leaves trigger timing unchanged. Both inputs default to off.

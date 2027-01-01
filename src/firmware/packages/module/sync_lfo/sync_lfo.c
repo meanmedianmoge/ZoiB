@@ -6,13 +6,17 @@
  * waveform in place; only a grid crossing, start or reset can fire a pulse.
  */
 
+#include "zdiv.h"
 #include "zmod_io.h"
 #include "ztime_grid.h"
 
 
 /* Panel */
 
-enum { OUTPUT };
+/* Saved cables address out at index zero, even with both inputs active. */
+enum { OUTPUT, PHASE, SWING };
+enum { PHASE_INPUT = ZTIME_ID_OPT + 1, SWING_CONTROL };
+#define KNOB_CENTER 32768
 
 static void sync_fmt(zjack_t *jack, int32_t value, char *buf)
 {
@@ -29,7 +33,10 @@ static void sync_fmt(zjack_t *jack, int32_t value, char *buf)
 
 static void sync_init(zinst_t *inst, const uint8_t *opts)
 {
-    (void)opts;
+    if (opts[PHASE_INPUT])
+        zmod_jack_at(inst, PHASE)->knob = KNOB_CENTER;
+    if (opts[SWING_CONTROL])
+        zmod_jack_at(inst, SWING)->knob = KNOB_CENTER;
 
     zmod_jack_at(inst, OUTPUT)->fmt = sync_fmt;
     zmod_alloc_state(inst, ZALLOC_FAST, sizeof(struct ztime_track));
@@ -48,6 +55,22 @@ static uint32_t sine_cv(uint32_t phase)
     return ((uint32_t)sample ^ 0x80000000u) >> 1;
 }
 
+/* Two straight segments through (65535 - s, s) on the stock 16-bit
+ * swing curve. Keep full phase precision at neutral, including the peak. */
+static uint32_t swing_phase(uint32_t phase, int32_t control)
+{
+    unsigned s = control < 0 ? 0 : (unsigned)control >> 15;
+    if (s == KNOB_CENTER)
+        return phase;
+    unsigned x = phase >> 15, k = 0xffff - s;
+    unsigned w;
+    if (x < k)
+        w = zudiv(x * s, k);
+    else
+        w = s ? s + zudiv((x - k) * k, s) : 0xffff;
+    return w << 15;
+}
+
 static void sync_process(zinst_t *inst)
 {
     struct ztime_track *t = inst->state;
@@ -63,12 +86,17 @@ static void sync_process(zinst_t *inst)
     }
 
     unsigned id = ZTIME_ID(inst->opt[ZTIME_ID_OPT]);
+    /* Two cycles across the knob range. The center wraps to zero. */
+    uint32_t offset = inst->opt[PHASE_INPUT]
+        ? ((uint32_t)zmod_control(inst, PHASE) << 1) & CV_HIGH : 0;
     struct ztime_sample sample;
     struct ztime_grid_sample grid = ztime_grid_read(t, id, rv, inst->opt[ZTIME_NOTE_OPT],
-        (inst->opt[ZTIME_MUL_OPT] & 7u) + 1, (inst->opt[ZTIME_DIV_OPT] & 7u) + 1, &sample);
+        (inst->opt[ZTIME_MUL_OPT] & 7u) + 1, (inst->opt[ZTIME_DIV_OPT] & 7u) + 1, offset, &sample);
     uint32_t cv = 0;
 
     if (grid.status == ZTIME_MATCH) {
+        if (inst->opt[SWING_CONTROL] && inst->opt[ZTIME_WAVE_OPT] != ZTIME_TRIGGER)
+            grid.phase = swing_phase(grid.phase, zmod_control(inst, SWING));
         switch (inst->opt[ZTIME_WAVE_OPT]) {
         case ZTIME_TRIANGLE:
             /* Doubling the exact peak would set the sign bit. */
@@ -129,12 +157,30 @@ static const struct zmod_spec sync_lfo = {
         },
 
         [ZTIME_ID_OPT] = ZTIME_TRANSPORT_OPTION,
+        [PHASE_INPUT] = {
+            .name = "phase input",
+            .help = "Enable phase offset CV.",
+            .values = ZMOD_VALUES("off", "on"),
+        },
+        [SWING_CONTROL] = {
+            .name = "swing control",
+            .help = "Enable swing CV.",
+            .values = ZMOD_VALUES("off", "on"),
+        },
     ),
 
     .jacks = ZMOD_JACKS(
         [OUTPUT] = ZMOD_CV_OUT(
             .name = "out",
             .help = "Unipolar CV. Continuous waves hold phase while stopped; trigger stays low. Zero without valid time.",
+        ),
+        [PHASE] = ZMOD_CV_IN(
+            .when = PHASE_INPUT, .mask = 2, .name = "phase",
+            .help = "Shift by -1 to +1 cycle. Center leaves timing unchanged.",
+        ),
+        [SWING] = ZMOD_CV_IN(
+            .when = SWING_CONTROL, .mask = 2, .name = "swing",
+            .help = "Bend the waveform within each cycle. Center is neutral.",
         ),
     ),
 
