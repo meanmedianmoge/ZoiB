@@ -135,6 +135,53 @@ static zoib_result sdk_edit(uint32_t revision, const struct vector *v)
     return zoib_patch_edit(patch, &e);
 }
 
+static zoib_result count_param(void *ctx, const struct zoib_parameter *p)
+{
+    unsigned *n = ctx;
+    if (!n) return ZOIB_EIO;
+    if (p->address.cable != (*n == 0)) return ZOIB_EBADMSG;
+    ++*n;
+    return ZOIB_OK;
+}
+
+TEST snapshot_fingerprint(void)
+{
+    source.key = 1; /* Cable sorts before the knob but is transmitted last. */
+    connection = (cable){.source = &output, .target = &frequency, .gain = 0x20000000, .strength = 10000};
+    fw_wire_graph = wire_fixture();
+    frequency.knob = 0x1234;
+    struct zoib_observation obs;
+    ASSERT_RC(ZOIB_OK, zoib_patch_observe(patch, &obs));
+    ASSERT_EQ(0xd57fedfau, obs.values); /* 34 12 10 27 00 00 */
+    uint32_t hash = 42;
+    unsigned n = 0;
+    ASSERT_RC(ZOIB_EIO, zoib_patch_params_with_hash(patch, count_param, NULL, &hash));
+    ASSERT_EQ(42u, hash);
+    ASSERT_RC(ZOIB_OK, zoib_patch_params_with_hash(patch, count_param, &n, &hash));
+    ASSERT_EQ(obs.values, hash);
+    ASSERT_EQ(2u, n);
+    n = 0;
+    ASSERT_RC(ZOIB_OK, zoib_patch_params(patch, count_param, &n));
+    ASSERT_EQ(2u, n);
+    /* A duplicate cable must reject the entire download before any visit. */
+    zlist_t duplicate = {.item = &connection};
+    struct wire_group *g = wire_fixture()->groups->item;
+    const zlist_t *original = g->wires;
+    zlist_t pair = {.item = &connection, .next = &duplicate};
+    g->wires = &pair;
+    hash = 42;
+    ASSERT_RC(ZOIB_EBADMSG, zoib_patch_params_with_hash(patch, count_param, &n, &hash));
+    ASSERT_EQ(42u, hash);
+    ASSERT_EQ(2u, n);
+    g->wires = original;
+    modules = NULL;
+    fw_wire_graph = NULL;
+    ASSERT_RC(ZOIB_OK, zoib_patch_params_with_hash(patch, count_param, &n, &hash));
+    ASSERT_EQ(2166136261u, hash);
+    ASSERT_EQ(2u, n);
+    PASS();
+}
+
 TEST edit_agreement(const struct vector *v, int direct)
 {
     uint32_t revision, after;
@@ -307,6 +354,7 @@ SUITE(edit_contract)
         RUN_TESTp(edit_agreement, &cases[i], 0);
         RUN_TESTp(edit_agreement, &cases[i], 1);
     }
+    RUN_TEST(snapshot_fingerprint);
     RUN_TESTp(insert_option_omitted_or_explicit_zero, 0);
     RUN_TESTp(insert_option_omitted_or_explicit_zero, 1);
     RUN_TEST(existing_cable_gain_is_guarded);

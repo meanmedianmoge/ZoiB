@@ -4,6 +4,7 @@
 #include "zpackage.h"
 #include "backend.h"
 #include "zhistory.h"
+#include "zclear.h"
 
 ZOIB_QUALITY(ZOIB_GOOD);
 
@@ -32,6 +33,7 @@ struct {
     struct zoib_ZCLOCK_v2 clock;
     struct zoib_SDFS_v1 sdfs;
     struct zoib_ZHISTORY_v2 history;
+    struct zoib_ZCLEAR_v1 clear;
 } zoib_exports ZOIB_EXPORTS = {
     .zmod = {
         .register_module = zmod_register,
@@ -48,6 +50,7 @@ struct {
         .ready = zsd_ready, .list = zsd_list, .open = zsd_open, .read = zsd_read,
         .write = zsd_write, .close = zsd_close, .poll = zsd_poll,
     },
+    .clear = { .generation = zclear_generation },
     .history = {
         .attach = zhistory_attach, .detach = zhistory_detach,
         .publish = zhistory_publish, .read = zhistory_read,

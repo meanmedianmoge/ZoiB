@@ -29,7 +29,7 @@ struct editor {
     struct parameters params;
     struct zoib_type *types;
     size_t type_count;
-    int types_ready, busy, resample;
+    int types_ready, busy;
 };
 
 #define INVALID(msg) do { *problem = (msg); return ZOIB_EINVAL; } while (0)

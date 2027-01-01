@@ -1,6 +1,6 @@
 # Package metrics
 
-The CLI and `zoib_metrics()` use the same MIDI services on 2.5.1 and 2.6.0.
+The CLI and `zoib_metrics()` use the same MIDI services on 2.5.1 through 2.6.2.
 Keep each pedal's loader and packages together. Reading metrics requires
 no package upgrades. ZPK v4 adds POWF and SRAM counter descriptors, while
 the SDK continues to read the existing statistics services and NAM/IR CV
@@ -14,7 +14,8 @@ outputs. No patch rewiring is required.
 
 The optional filter matches any part of `PACKAGE.name` regardless of case.
 Unmatched filters, absent services and absent modules produce no rows.
-Use `zoib status` to check which packages are active.
+Use `zoib status` to check which packages are active. PLAN has an internal
+step counter that the CLI and SDK metrics service do not expose.
 
 Each line gives a metric and its value. Module rows also identify the
 zero-based graph node and the module's first grid position. For example,

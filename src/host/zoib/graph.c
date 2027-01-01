@@ -1,5 +1,6 @@
 /* Line commands resolve against the last published observation. Never rebase an edit. */
 #include "catalog.h"
+#include "zpatchoptions.h"
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -346,6 +347,20 @@ static int setting(const struct zoib_type *t, const struct module_spec *s, struc
     return 1;
 }
 
+/* Resolve partial edits against the live module or the matched catalogue.
+ * Firmware remains authoritative when defaults are unknown. */
+static int options_fit(unsigned code, const struct module_spec *s,
+                       const struct zoib_node *m, const struct zoib_edit *edit)
+{
+    uint8_t opts[ZOIB_OPTIONS] = {0};
+    for (unsigned i = 0; i < ZOIB_OPTIONS; ++i) {
+        if (edit->mask & (1u << i)) opts[i] = edit->options[i];
+        else if (m) opts[i] = m->options[i];
+        else if (s && i < s->count) opts[i] = s->options[i].initial;
+    }
+    return zpm_options_fit(code, opts);
+}
+
 zoib_result patch_guide(const struct editor *e, int n, char **args, const char **problem)
 {
     const char *text = n ? patch_topic(args[0]) : NULL;
@@ -368,6 +383,9 @@ zoib_result patch_guide(const struct editor *e, int n, char **args, const char *
             if (!setting(NULL, s, &edit, args[i])) {
                 INVALID("invalid or duplicate option");
             }
+        }
+        if (!options_fit(edit.code, s, NULL, &edit)) {
+            INVALID("sequencer exceeds 255 saved steps");
         }
     }
     if (e) {
@@ -685,6 +703,7 @@ zoib_result patch_command(struct editor *e, int n, char **args, const char **pro
                 edit.mask |= 1u << i;
             }
         }
+        if (one && !options_fit(one->code, s, m, &edit)) return ZOIB_EOPTIONS;
         puts("begin types");
         for (size_t i = 0; i < e->type_count; ++i) {
             if (!one || one == e->types + i) {
@@ -832,6 +851,7 @@ zoib_result patch_command(struct editor *e, int n, char **args, const char **pro
                     INVALID("invalid or duplicate option");
                 }
             }
+            if (!options_fit(t->code, s, insert ? NULL : m, &edit)) return ZOIB_EOPTIONS;
             if (insert && !colored && (e->features & ZOIB_PATCH_COLOR)) {
                 edit.color = class_color(t);
             }

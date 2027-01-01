@@ -1,5 +1,6 @@
 """Check ZPK v4 layout agreement and read Python-built bytes with the public SDK."""
 import ctypes as c
+from dataclasses import replace
 from pathlib import Path
 import struct
 import sys
@@ -12,6 +13,7 @@ import fids
 import publish
 import wire
 import zpk
+import zrelease
 
 
 class ModuleIds(unittest.TestCase):
@@ -61,6 +63,30 @@ class ModuleIds(unittest.TestCase):
             publish.check_reserved_fid(name, reserved)
             with self.assertRaisesRegex(ValueError, 'expected function id'):
                 publish.check_reserved_fid(name, 193 if reserved == 192 else 192)
+
+
+class PlanAdmission(unittest.TestCase):
+    def test_clear_owner_and_hooks(self):
+        clear = wire.Interface('ZCLEAR', 1, 1)
+        manifest = wire.InterfaceManifest('PLAN', 'system', requires=(clear,))
+        meta = wire.Metadata(manifest, bytes(16), 3, 256, 256, 0, 1, 0, 6)
+        sites = zpk.base.FIRMWARE
+        entries = tuple(wire.Hook(sites[name], 0, 0, 0) for name in
+                        ('fw_cable_pass', 'fw_cable_maintain', 'fw_insert_wire',
+                         'fw_jack_delete', 'fw_set_strength'))
+        jump = wire.Hook(sites['fw_disconnect'], 0xe964e109, 0, wire.C['JUMP'])
+        pkg = wire.Package(b'', meta, (), 0, entries + (jump,))
+        zpk.check_target(pkg, zpk.PLAN)
+        with self.assertRaisesRegex(ValueError, 'missing SD interface ZCLEAR'):
+            zrelease.check_dependencies({'plan.zpk': pkg}, (), sd=True)
+        zrelease.check_dependencies({'plan.zpk': pkg}, (clear,), sd=True)
+        with self.assertRaisesRegex(ValueError, 'clear generation'):
+            zpk.check_target(replace(pkg, metadata=replace(meta, manifest=replace(manifest, requires=()))),
+                             zpk.PLAN)
+        for hooks in (entries, entries + (jump, jump), entries + (jump._replace(trampoline=0),),
+                      entries + (jump._replace(site=sites['fw_clear_graph']),)):
+            with self.assertRaisesRegex(ValueError, 'invalidation hooks'):
+                zpk.check_target(replace(pkg, hooks=hooks), zpk.PLAN)
 
 
 class Layout(unittest.TestCase):

@@ -52,6 +52,7 @@ Experiments, Work in progress, but might not build, might not work, might eat yo
 
 ### System
 
+- [PLAN](plan.md) — Reduce cable mixing work on patches with many connections.
 - [POWF](powf.md) — Cache repeated power calculations to reduce audio processing time.
 - [SRAM](sram.md) — Give module connections and audio buffers more fast memory.
 - [UNITY](unity.md) — Skip gain multiplication on audio cables at exactly 0 dB.

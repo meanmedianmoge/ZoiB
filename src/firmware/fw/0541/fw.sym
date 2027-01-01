@@ -116,6 +116,8 @@ fw_select_patch                0x0001c134  void @(unsigned slot)
 fw_patch_load_finished         0x00080dec  void @(void)
 fw_loading_slot                0x01120830  const unsigned @
 fw_graph_tick                  0x0002d510  void @(void)
+fw_cable_maintain              0x0002b3e8  int @(zlist_t **groups)
+fw_cable_pass                  0x0002be08  void @(zlist_t **groups)
 fw_load_state                  0x01128938  volatile unsigned @
 fw_current_slot                0x00080b14  unsigned @(void)
 fw_patch_name                  0x0007c6b8  const char *@(unsigned slot, int live)

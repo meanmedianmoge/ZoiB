@@ -32,11 +32,21 @@ The scheduler maintains deadline order with FIFO ties. Dispatch detaches eligibl
 
 [sd_history.c](../../src/firmware/packages/module/sd_history.c) delegates to ZHISTORY v2. Buffer and Head behavior depends on the block boundary, writer lifetime and ring validity. [History tests](../../test/history.c) exercise wrap, writer conflict, gaps, recreation and live resize. [Module tests](../../test/modules.c) cover Sync LFO phase and swing. Native execution establishes functional expectations. Target profiling establishes headroom.
 
+### Optional cable planning
+
+[PLAN](../../src/firmware/packages/system/plan/plan.c) compiles destination and source steps after stock cable maintenance. Its 1,024 entries use 8 KiB of package RAM. The foreground pass is bounded and throttled to one attempt per 16 million cycles. The audio pass uses stock mixing while dirty, building, ramping or over capacity. Measure both blank and connected patches on target before drawing performance conclusions.
+
+Only PLAN retains jack addresses for mixing. Never retain wire or list cursors. Insert, strength, disconnect and jack deletion invalidate before mutation. [ZBASE](../../src/firmware/packages/system/zbase/resume.c) owns the sole graph clear hook and advances ZCLEAR v1 before teardown. PLAN checks that generation before using any endpoint and again before publishing a build. Keep PATCHMID on the native graph tick. The SD loader and resident format are unchanged.
+
 ## Transport and deadlines
 
 The [SDK exchange loop](../../src/host/libzoib/session.c) reuses the encoded frame on a local receive timeout. A new API call starts another operation. Count physical sends separately from device mutations. The [activation loop](../../src/host/libzoib/patch/patch.c) checks its 15-second budget between exchanges after the first pending reply. An in-flight exchange may complete across the deadline. Preserve the distinction between clock errors and ordinary timeouts.
 
 ## PatchMid request paths
+
+### Snapshot polling
+
+The CLI [session](../../src/host/zoib/session.c) owns its incremental patch view. Cache the fingerprint from `zoib_patch_params_with_hash` after both observations agree on slot and graph revision. The SDK hashes the actual PARAMS records in firmware traversal order before sorting for visitors. The returned hash is valid only after every visitor succeeds. Existing clients may keep using `zoib_patch_params`. Both CLI and firmware check sequencer SAVE limits on resolved options via [zpatchoptions.h](../../src/shared/zpatchoptions.h).
 
 ### Checked knob or cable write
 
@@ -67,12 +77,14 @@ The separate Librarian owns user-facing backups, confirmation and desktop docume
 Run these commands from the repository root with GNU Make. On macOS use `gmake` in place of `make`. Start with the targets for the changed subsystem.
 
 ~~~sh
+make -C src test/plan test/resume test/patch_cache
 make -C src test/clock test/patchmid test/edit_contract test/patch_transfer test/patch_wires test/submenu
 make -C src test/zpk test/zpk-layout test/load_sd test/function_id
 make -C src test/sched test/history test/modules test/zmods
 make -C src test
 ~~~
 
+- [PLAN](../../test/plan.c) covers ordered saturation, ramps, capacity, tick wrap and invalidation. [Patch cache](../../test/patch_cache.c) covers turn-and-return and slot changes during downloads. The edit contract suite compares the actual parameter and observation fingerprints.
 - [Checked writes](../../test/patchmid.c) distinguish stale input from failed observation after a write. [Edit validation](../../test/edit_contract.c) compares SDK loopback and direct service requests, including wire bytes, guard checks and actual mutations.
 - [Transfers](../../test/patch_transfer.c) advance activation with graph ticks independently of STATUS. [Native graph tests](../../test/submenu.c) check panel focus, replacement guards and restoration using a [stock image fixture](../../test/stock/patch_image.h).
 - [Boot cases](../../test/boot_plan.h) run under [test/zpk](../../test/zpk.c). Check publication and dependency results when metadata or discovery order changes.

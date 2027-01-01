@@ -1,6 +1,7 @@
 /* Optional boot patch recall. The newest valid SD record holds both the
  * setting and the slot. A write replaces only the older copy. */
 #include "backend.h"
+#include "zclear.h"
 #include "zbase_private.h"
 #include "zpackage.h"
 #include "zpk/crc.h"
@@ -127,6 +128,13 @@ static void boot_patch(unsigned slot)
 }
 ZHOOK_CALL(fw_hook_start_patch, fw_select_patch, boot_patch);
 
+static volatile unsigned clear_generation;
+
+unsigned zclear_generation(void)
+{
+    return clear_generation;
+}
+
 static void clear_graph(void (*done)(void));
 ZHOOK_ENTRY(fw_clear_graph, clear_graph);
 
@@ -136,6 +144,7 @@ static void clear_graph(void (*done)(void))
      * rejection, immediately before invoking its completion callback. */
     if (__builtin_return_address(0) == (void *)0x7d31a)
         load_rejected = 1;
+    ++clear_generation;
     fw_clear_graph_orig(done);
 }
 

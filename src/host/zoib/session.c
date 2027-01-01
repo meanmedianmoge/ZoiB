@@ -244,8 +244,8 @@ static zoib_result observe(struct editor *e, int force)
         return rc;
     }
     int initial = !e->graph.revision || e->busy;
-    int graph = initial || o.revision != e->graph.revision;
-    int params = graph || force || e->resample || o.values != e->observed.values;
+    int graph = initial || o.slot != e->observed.slot || o.revision != e->graph.revision;
+    int params = graph || force || o.values != e->observed.values;
     int focus = o.slot != e->observed.slot || o.page != e->observed.page ||
         o.selected != e->observed.selected || memcmp(&o.focus, &e->observed.focus, sizeof o.focus);
     struct topology next = {0};
@@ -254,7 +254,9 @@ static zoib_result observe(struct editor *e, int force)
         rc = zoib_patch_graph(e->patch, copy_graph, &next);
     }
     if (rc == ZOIB_OK && params) {
-        rc = zoib_patch_params(e->patch, collect, &v);
+        /* Cache the downloaded values even if a knob turns and returns
+         * between two otherwise identical observations. */
+        rc = zoib_patch_params_with_hash(e->patch, collect, &v, &o.values);
     }
     if (rc == ZOIB_OK && params) {
         rc = zoib_patch_observe(e->patch, &check);
@@ -262,7 +264,8 @@ static zoib_result observe(struct editor *e, int force)
     if (rc != ZOIB_OK) {
         goto done;
     }
-    if (params && (o.revision != check.revision || (graph && o.revision != next.revision))) {
+    if (params && (o.slot != check.slot || o.revision != check.revision ||
+                   (graph && o.revision != next.revision))) {
         e->busy = 1;
         puts("busy graph changed during observation");
         goto done;
@@ -290,9 +293,6 @@ static zoib_result observe(struct editor *e, int force)
         e->params = v;
         v.items = NULL;
     }
-    /* PARAMS can have sampled either side of a concurrent turn. Recheck even
-     * if the user turns back to the starting value before the next tick. */
-    e->resample = params && o.values != check.values;
     /* Don't lose a peak sampled at the other end of a download. */
     if (check.dsp_tenths > o.dsp_tenths) {
         o.dsp_tenths = check.dsp_tenths;

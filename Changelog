@@ -1,10 +1,12 @@
-# Unreleased: v2.6.2
+# 2027-01-01: v2.6.2
 
 - Fix a false timeout in libzoib and the CLI when the host clock reports a time earlier than the start of a reply wait. Return ZOIB_EIO without retransmitting the request. Keep normal retries and the patch activation deadline unchanged.
 - Expand regression tests for live edits, transfer recovery, package loading, saved module layouts, scheduler ordering and shared audio history. Fix a Linux GCC build failure in the new edit tests.
 - Add repository guidance, architecture notes and a test map under doc/agents/.
+- Add experimental PLAN for cable mixing. Share graph clear notifications through ZBase so patch recall keeps its existing hook. Retain UNITY as a separate option.
+- Fix stale parameter snapshots in the CLI and add zoib_patch_params_with_hash() to the SDK. Share sequencer save validation with PATCHMID.
 
-No firmware or SD card update is needed for users running 2.6.1. Host ABI 5 is unchanged.
+From 2.6.1, update ZBase and any installed PATCHMID for the full package set. The resident firmware, loader, saved module IDs and host ABI 5 are unchanged.
 
 # 2026-12-31: v2.6.1
 

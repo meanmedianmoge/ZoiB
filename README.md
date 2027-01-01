@@ -6,9 +6,16 @@ Using this alt firmware in combination with the ZOIA Librarian (https://github.c
 
 ## Updating to ZoiB 2.6.2
 
-**From 2.6.1, leave the pedal and SD card as they are.** This update fixes
-a false MIDI reply timeout in the CLI and host SDK. No firmware, loader,
-module or patch changes are required.
+**From 2.6.1**, replace the CLI or SDK for the host fixes. For the full
+package update, save edits, power off and back up the card. Copy
+`sdcard/zoib/zbase.zpk` and, if installed, `extras/patchmid.zpk` into
+`/ZOIB/`. Reboot with the card inserted. Keep your resident firmware,
+loader, modules, settings and patches.
+
+[PLAN](doc/packages/plan.md) is an optional experimental cable mixer.
+It requires the 2.6.2 ZBase. Test PLAN and UNITY separately. The CLI
+now tracks the downloaded parameter values during live edits. The SDK
+adds `zoib_patch_params_with_hash()` and retains host ABI 5.
 
 - **CLI users** can replace the executable for their platform and run
   `zoib status`, `./zoib-macos status` or `zoib.exe status` with the usual
@@ -24,7 +31,7 @@ may already have applied the change. Check the active slot and read back
 the patch before repeating an edit or transfer.
 
 **From 2.6.0 or 2.5.1**, follow the 2.6.1 upgrade steps below for the
-pedal, then update the host tools as described above.
+pedal using the 2.6.2 files. Include the new PATCHMID if installed.
 
 ## Updating to ZoiB 2.6.1
 

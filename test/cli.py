@@ -24,6 +24,13 @@ class OfflineTests:
                 self.assertIn(b'usage: zoib', p.stderr)
         self.assertFalse(self.device.exists())
 
+    def test_sequencer_saved_steps(self):
+        args = ('patch', 'help', 'sequencer')
+        bad = self.cli(*args, '0=31', '1=7', status=2)
+        self.assertIn(b'255 saved steps', bad.stderr)
+        self.assertIn(b'type 4 ', self.cli(*args, '0=30', '1=7').stdout)
+        self.assertFalse(self.device.exists())
+
     def test_metrics_command(self):
         self.assertIn(b'zoib metrics [options] [<filter>]', self.cli('help', 'metrics').stdout)
         self.cli('metrics', 'sram', 'powf', status=2)
